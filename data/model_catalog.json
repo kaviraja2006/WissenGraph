@@ -1,0 +1,23 @@
+{
+  "_comment": "Approved reasoning models per provider. 'allow' and 'exclude' are shell-style patterns (case-insensitive) matched against the model id the provider returns; a model is shown when it matches an allow pattern and no exclude pattern. 'recommended' patterns are tried in order and the first match is listed first. Provider APIs do not rank quality, so this list is a curated choice: review it against each provider's current documentation and update it as models change.",
+  "openrouter": {
+    "allow": ["anthropic/claude-*", "openai/gpt-5*", "openai/o3*", "openai/o4*", "deepseek/deepseek-r1*", "google/gemini-*-pro*", "x-ai/grok-*"],
+    "exclude": ["*audio*", "*image*", "*realtime*", "*tts*", "*transcribe*", "*search*", "*embedding*", "anthropic/claude-3*", "anthropic/claude-2*", "*-instruct-0*"],
+    "recommended": ["anthropic/claude-sonnet-*", "openai/gpt-5*", "deepseek/deepseek-r1*"]
+  },
+  "nvidia_nim": {
+    "allow": ["nvidia/*nemotron*", "deepseek-ai/deepseek-r1*", "qwen/qwq*", "qwen/qwen3*", "openai/gpt-oss*", "moonshotai/kimi-k2*"],
+    "exclude": ["*embed*", "*rerank*", "*guard*", "*safety*", "*vision*", "*vlm*", "*parse*", "*reward*"],
+    "recommended": ["nvidia/*nemotron*super*", "openai/gpt-oss*", "deepseek-ai/deepseek-r1*"]
+  },
+  "anthropic": {
+    "allow": ["claude-fable-*", "claude-opus-*", "claude-sonnet-*"],
+    "exclude": ["claude-3*", "claude-2*", "claude-instant*"],
+    "recommended": ["claude-sonnet-*", "claude-opus-*", "claude-fable-*"]
+  },
+  "openai": {
+    "allow": ["gpt-5*", "o3*", "o4*", "gpt-4.1*"],
+    "exclude": ["*audio*", "*image*", "*realtime*", "*transcribe*", "*tts*", "*search*", "*codex*", "*embedding*", "*moderation*", "*-instruct*"],
+    "recommended": ["gpt-5*", "o3*", "o4*"]
+  }
+}

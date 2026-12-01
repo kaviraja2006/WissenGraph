@@ -200,12 +200,53 @@ def test_invalid_requests_are_rejected_before_any_work(client):
     assert client.post("/api/query", json={"question": "q", "extra": 1}).status_code == 422
 
 
-def test_a_user_key_is_not_accepted_yet(client):
-    response = client.post(
-        "/api/query", json={"question": "cqrs"}, headers={"X-LLM-API-Key": "user-key"}
-    )
-    assert response.status_code == 501
-    assert "user-key" not in response.text
+USER_KEY = "sk-user-own-key"
+
+
+def capture_targets(monkeypatch):
+    seen = []
+
+    async def gen(question, subgraph, target, max_tokens, timeout, retries, effort=None,
+                  temperature=None, chains=None):
+        seen.append((target, effort))
+        yield "Event Sourcing [pat-event-sourcing]"
+
+    monkeypatch.setattr(pipeline_module, "stream_tokens", gen)
+    return seen
+
+
+def ask_with_key(client, **extra):
+    body = {"question": "What is Event Sourcing?", "provider": "openai", "model": "gpt-5-mini", **extra}
+    return client.post("/api/query", json=body, headers={"X-LLM-API-Key": USER_KEY})
+
+
+def test_a_user_key_answers_with_the_chosen_model_and_never_echoes_the_key(client, monkeypatch):
+    seen = capture_targets(monkeypatch)
+    response = ask_with_key(client)
+    assert response.status_code == 200
+    target, effort = seen[0]
+    assert target.api_key == USER_KEY and target.source == "user"
+    assert target.model == "openai/gpt-5-mini"
+    assert effort is None  # the default model's reasoning effort is not forced on other models
+    final = parse(response.text)[-1][1]
+    assert final["key_source"] == "user" and final["model"] == "openai/gpt-5-mini"
+    assert USER_KEY not in response.text and SECRET not in response.text
+
+
+def test_a_user_key_needs_provider_and_an_approved_model(client, monkeypatch):
+    capture_targets(monkeypatch)
+    no_model = client.post("/api/query", json={"question": "cqrs"}, headers={"X-LLM-API-Key": USER_KEY})
+    assert no_model.status_code == 422 and USER_KEY not in no_model.text
+    assert ask_with_key(client, model="gpt-4o-audio-preview").status_code == 422
+    assert ask_with_key(client, model="not-a-real-model").status_code == 422
+
+
+def test_user_key_requests_skip_the_daily_default_key_budget(client, monkeypatch):
+    capture_targets(monkeypatch)
+    client.app.state.limiter = main.UsageLimiter(100, 1)
+    assert ask(client).status_code == 200  # uses the one default-key answer
+    assert ask(client).status_code == 429
+    assert ask_with_key(client).status_code == 200
 
 
 def test_provider_and_model_need_a_key(client):
@@ -245,3 +286,4 @@ def test_a_disconnect_closes_the_model_stream(blank_settings):
     finally:
         pipeline_module.expand, pipeline_module.stream_tokens = orig_expand, orig_tokens
     assert closed == [True]
+
