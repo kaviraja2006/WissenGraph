@@ -1,0 +1,71 @@
+"""Application settings, read from the environment and the root .env file."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+ROOT_DIR = BACKEND_DIR.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=ROOT_DIR / ".env",
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
+    )
+
+    # Neo4j AuraDB
+    neo4j_uri: str | None = None
+    neo4j_username: str | None = None
+    neo4j_password: SecretStr | None = None
+    neo4j_database: str | None = None
+    neo4j_timeout_seconds: float = 10.0
+
+    # ChromaDB (local)
+    chroma_path: Path = BACKEND_DIR / ".chroma"
+
+    # Models
+    embedding_model: str | None = None
+    embedding_api_key: SecretStr | None = None
+    embedding_batch_size: int = 50
+    embedding_timeout_seconds: float = 30.0
+    default_llm_model: str | None = None
+    default_llm_api_key: SecretStr | None = None
+
+    # Usage limits for the default key
+    rate_limit_per_minute: int = 10
+    daily_request_limit: int = 500
+    max_question_chars: int = 1000
+    max_output_tokens: int = 4000
+
+    # Intent routing
+    relevance_threshold: float | None = None
+    enable_intent_check: bool = False
+
+    # Retrieval (starting values, tuned with the benchmark)
+    vector_top_k: int = 8
+    keyword_top_k: int = 8
+    rrf_k: int = 60
+    anchor_count: int = 3
+    text_match_count: int = 5
+    default_max_hops: int = 2
+    hop_decay: float = 0.7
+    max_primary_nodes: int = 6
+    max_subgraph_nodes: int = 12
+    edge_weights: dict[str, float] = Field(
+        default_factory=lambda: {
+            "CAUSES_TRADEOFF": 1.0,
+            "MITIGATED_BY": 1.0,
+            "DEPENDS_ON": 0.9,
+            "ALTERNATIVE_TO": 0.7,
+        }
+    )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
