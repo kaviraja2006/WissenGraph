@@ -303,6 +303,20 @@ The weights, decay and caps are starting values kept in `config.py` and tuned wi
 - After streaming, a regular expression extracts the cited IDs. IDs outside the subgraph are excluded from citations and listed in `invalid_citations`.
 - The backend builds the structured response from retrieval results. No second LLM call is needed.
 
+### Phase 4 results (built and checked live)
+
+- **Code:** `llm/generate.py` (prompt, `stream_tokens`, citation check), `limits.py` (`UsageLimiter`), `pipeline.run_query` (yields `retrieval`, `token`, `final` or `error`), and `POST /api/query` in `main.py`. Settings added: `LLM_TIMEOUT_SECONDS` (60) and `LLM_NUM_RETRIES` (1, only before the first token).
+- **Checked with `curl` against the real stores and the default model:** `retrieval` first, then 100+ `token` events, then `final` with citations, `invalid_citations: []`, and all timings. Greetings, off-topic and crisis messages return one `token` and `final` with no `retrieval`.
+- **Citations:** `[id]`, `[id1, id2]` and adjacent brackets are all read. Citations list the closest matches (anchor, primary, text match) plus anything else the answer cited from the subgraph; ids outside the subgraph go to `invalid_citations`.
+- **Timing:** `first_token_ms` is measured from the moment the question arrives, so it includes retrieval. The reasoning model's pause before its first token is visible here (about 8 s in one run).
+- **Limits:** per-minute per client address covers every request that reaches an API call; the daily total covers default-key answers. Greetings and other rule replies make no API call and are not counted. A refused request counts for nothing. Refusals are HTTP 429 with `Retry-After`, sent before the stream starts. The address is the direct connection's; behind a proxy, configure it to pass the real client address before relying on per-IP limits.
+- **Errors:** a model failure after retrieval sends an `error` event with `stage: "llm"`, and the graph already shown stays valid. Messages are chosen by exception type, so a key can never appear in one. Closing the stream (browser disconnect) closes the provider stream.
+- **Not yet:** the `X-LLM-API-Key` header returns 501 until phase 6.
+- **Startup warm-up (`main.py`):** the AuraDB connection, the Chroma collection and the embedding client are opened in the background at startup, never failing it. The first query after a restart now has `graph_ms` about 150 (it was about 1,700, almost all connection setup) and `vector_ms` about 45.
+- **Keepalives (`sse.py`):** a `: keepalive` comment is sent after 10 idle seconds (`SSE_KEEPALIVE_SECONDS`), so proxies do not close the stream during a reasoning pause. Closing the stream cancels the pending read and closes `run_query` and the provider stream immediately.
+- **Prompt size:** parent-domain (`context`) nodes send their summary instead of the full description.
+- **`LLM_REASONING_EFFORT`** (optional, off by default) is passed to the provider when set. One run each on the default Nemotron model: unset 7.2 s to first token, `low` 10.5 s, so it did not help there; free-tier timing is noisy. A faster default is more likely to come from a non-reasoning model in `DEFAULT_LLM_MODEL`.
+
 ### Model access (`llm/providers.py`, `limits.py`)
 
 **Providers**

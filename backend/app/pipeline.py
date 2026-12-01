@@ -1,15 +1,18 @@
-"""Runs and times the query stages. This stage covers routing and retrieval."""
+"""Runs and times the query stages: routing, retrieval, then the streamed answer."""
 
 import asyncio
 import logging
 import time
+from collections.abc import AsyncIterator
+from contextlib import aclosing
 from dataclasses import dataclass, field
 
 from app.config import Settings
 from app.db.chroma_client import ChromaStore, ChromaStoreError
 from app.db.neo4j_client import Neo4jClient
 from app.llm.embed import Embedder, EmbeddingError
-from app.models import NeighborInsight, Route, Subgraph, Telemetry
+from app.llm.generate import GenerationError, LLMTarget, build_citations, stream_tokens
+from app.models import GraphRAGResponse, NeighborInsight, Route, Subgraph, Telemetry
 from app.retrieval import router
 from app.retrieval.anchors import FusedHit, reciprocal_rank_fusion, select_anchors
 from app.retrieval.expand import expand
@@ -150,3 +153,82 @@ async def run_retrieval(question: str, max_hops: int, deps: Deps) -> RetrievalRe
         telemetry=t,
     )
 
+
+# --- full query: yields (event name, data) for the SSE route ----------------------
+
+Event = tuple[str, dict]
+
+
+def _error(stage: str, message: str) -> Event:
+    return "error", {"stage": stage, "message": message}
+
+
+def _final(response: GraphRAGResponse) -> Event:
+    return "final", response.model_dump(mode="json")
+
+
+async def run_query(
+    question: str, max_hops: int, deps: Deps, target: LLMTarget | None
+) -> AsyncIterator[Event]:
+    """retrieval -> token* -> final, or an error event at the point of failure.
+
+    Whatever was already sent stays valid: if the model fails, the graph has been shown.
+    """
+    started = time.perf_counter()
+    try:
+        result = await run_retrieval(question, max_hops, deps)
+    except StageError as exc:
+        yield _error(exc.stage, exc.message)
+        return
+    t = result.telemetry
+
+    if result.route != "graph_rag":
+        yield "token", {"text": result.reply}
+        yield _final(GraphRAGResponse(route=result.route, answer=result.reply or "", telemetry=t))
+        return
+
+    yield "retrieval", {
+        "subgraph": result.subgraph.model_dump(mode="json"),
+        "telemetry": t.model_dump(exclude_none=True),
+    }
+
+    if target is None:
+        yield _error("llm", "No answer model is configured on the server (DEFAULT_LLM_MODEL).")
+        return
+
+    parts: list[str] = []
+    llm_started = time.perf_counter()
+    s = deps.settings
+    try:
+        async with aclosing(
+            stream_tokens(
+                question, result.subgraph, target, s.max_output_tokens,
+                s.llm_timeout_seconds, s.llm_num_retries, s.llm_reasoning_effort,
+            )
+        ) as tokens:
+            async for piece in tokens:
+                if not parts:
+                    t.first_token_ms = _ms(started)
+                parts.append(piece)
+                yield "token", {"text": piece}
+    except GenerationError as exc:
+        yield _error("llm", str(exc))
+        return
+
+    answer = "".join(parts)
+    t.llm_ms = _ms(llm_started)
+    t.total_ms = _ms(started)
+    citations, invalid = build_citations(answer, result.subgraph)
+    yield _final(
+        GraphRAGResponse(
+            route="graph_rag",
+            answer=answer,
+            model=target.model,
+            key_source=target.source,
+            citations=citations,
+            neighbors=result.neighbors,
+            subgraph=result.subgraph,
+            telemetry=t,
+            invalid_citations=invalid,
+        )
+    )

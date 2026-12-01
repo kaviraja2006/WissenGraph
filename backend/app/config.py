@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -35,6 +36,12 @@ class Settings(BaseSettings):
     embedding_timeout_seconds: float = 30.0
     default_llm_model: str | None = None
     default_llm_api_key: SecretStr | None = None
+    llm_timeout_seconds: float = 60.0
+    # "low", "medium" or "high" for the default model; unset leaves the model's own default.
+    # Reasoning models spend most of the time to first token thinking, so "low" is faster.
+    llm_reasoning_effort: Literal["low", "medium", "high"] | None = None
+    sse_keepalive_seconds: float = 10.0
+    llm_num_retries: int = 1  # before the first token only
 
     # Usage limits for the default key
     rate_limit_per_minute: int = 10

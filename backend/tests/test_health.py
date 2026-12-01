@@ -51,3 +51,18 @@ def test_unreachable_neo4j_reports_error_without_leaking_password(
 
     assert response.json()["neo4j"]["status"] == "error"
     assert "super-secret" not in response.text
+
+
+def test_startup_warm_up_never_fails_startup(blank_settings, monkeypatch):
+    async def broken(self):
+        raise RuntimeError("AuraDB down")
+
+    blank_settings.embedding_model = "m"
+    monkeypatch.setattr(main, "get_settings", lambda: blank_settings)
+    monkeypatch.setattr(Neo4jClient, "health", broken)
+    monkeypatch.setattr(
+        main.ChromaStore, "_search_collection",
+        lambda self, model: (_ for _ in ()).throw(RuntimeError("no collection")),
+    )
+    with TestClient(main.app) as client:
+        assert client.app.state.deps is not None  # started normally despite failing warm-up
