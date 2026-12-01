@@ -232,3 +232,27 @@ def test_the_workflow_runs_daily_by_hand_and_only_reads_secrets_into_the_script_
     assert set(run_step["env"]) == {"NEO4J_URI", "NEO4J_USERNAME", "NEO4J_PASSWORD", "NEO4J_DATABASE"}
     assert all(v.startswith("${{ secrets.") for v in run_step["env"].values())
     assert wf["permissions"] == {"contents": "read"}
+
+
+# --- Render keep-awake ----------------------------------------------------------------------------
+
+
+def test_the_render_blueprint_health_checks_the_dependency_free_route_and_keeps_secrets_out_of_git():
+    spec = yaml.safe_load((ROOT_DIR / "render.yaml").read_text(encoding="utf-8"))
+    service = spec["services"][0]
+    assert service["healthCheckPath"] == "/api/ping"  # /api/health would fail a deploy while AuraDB is paused
+    assert "$PORT" in service["startCommand"] and "0.0.0.0" in service["startCommand"]
+    secrets = [e for e in service["envVars"] if e["key"] not in ("PYTHON_VERSION",)]
+    assert secrets and all(e.get("sync") is False and "value" not in e for e in secrets)
+    assert {e["key"] for e in secrets} >= {"NEO4J_URI", "NEO4J_PASSWORD", "EMBEDDING_API_KEY", "DEFAULT_LLM_API_KEY"}
+
+
+def test_the_keep_awake_workflow_pings_the_light_route_every_ten_minutes_with_no_permissions():
+    wf = yaml.safe_load((ROOT_DIR / ".github/workflows/render-keepawake.yml").read_text(encoding="utf-8"))
+    triggers = wf.get(True) or wf["on"]
+    assert triggers["schedule"][0]["cron"] == "*/10 * * * *" and "workflow_dispatch" in triggers
+    assert wf["permissions"] == {}
+    step = wf["jobs"]["ping"]["steps"][0]
+    assert step["env"] == {"RENDER_PING_URL": "${{ secrets.RENDER_PING_URL }}"}
+    assert "/api/health" not in step["run"]
+    assert "exit 0" in step["run"]  # no secret yet: succeed quietly instead of failing every 10 minutes

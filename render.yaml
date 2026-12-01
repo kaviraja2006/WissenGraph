@@ -1,0 +1,34 @@
+# Render Blueprint for the API. The web app is a separate static site (frontend/).
+# After the first deploy, set the secret values in the Render dashboard (they are marked sync: false
+# so they never live in Git) and point the keep-awake workflow at https://<service>.onrender.com/api/ping.
+services:
+  - type: web
+    name: wissengraph-api
+    runtime: python
+    plan: free
+    # /api/ping makes no database calls, so a deploy still goes live if AuraDB is paused.
+    healthCheckPath: /api/ping
+    # ingest.py fills the local ChromaDB (backend/.chroma is not in Git) and syncs AuraDB; it is a no-op
+    # for nodes that have not changed. It uses embedding quota, so a daily-quota error fails the build:
+    # redeploy after the quota resets. Check on the first deploy that the vector store survives spin-up.
+    buildCommand: pip install -r backend/requirements.txt && python backend/ingest.py
+    startCommand: uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: NEO4J_URI
+        sync: false
+      - key: NEO4J_USERNAME
+        sync: false
+      - key: NEO4J_PASSWORD
+        sync: false
+      - key: NEO4J_DATABASE
+        sync: false
+      - key: EMBEDDING_MODEL
+        sync: false
+      - key: EMBEDDING_API_KEY
+        sync: false
+      - key: DEFAULT_LLM_MODEL
+        sync: false
+      - key: DEFAULT_LLM_API_KEY
+        sync: false

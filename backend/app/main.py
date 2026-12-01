@@ -102,6 +102,14 @@ async def _warm_up(app: FastAPI, settings) -> None:
 app = FastAPI(title="WissenGraph API", version="0.1.0", lifespan=lifespan)
 
 
+@app.api_route("/api/ping", methods=["GET", "HEAD"], include_in_schema=False)
+async def ping() -> dict[str, str]:
+    """Liveness only: no database, vector store or embedding call, and not counted by the usage
+    limiter. Point uptime monitors, the Render health check and the keep-awake pinger here;
+    /api/health runs live AuraDB and ChromaDB checks and is for people, not for a 10-minute timer."""
+    return {"status": "ok"}
+
+
 @app.get("/api/health", response_model=HealthResponse)
 async def health(request: Request, response: Response) -> HealthResponse:
     neo4j, chroma = await asyncio.gather(
