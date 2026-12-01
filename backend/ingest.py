@@ -154,7 +154,7 @@ async def prepare_vectors(
 
     to_embed, to_delete = plan_vector_changes(existing, hashes)
     vectors = (
-        await embedder.embed_documents([texts[i] for i in to_embed]) if to_embed else []
+        await embedder.embed_documents([texts[i] for i in to_embed], patient=True) if to_embed else []
     )
     nodes = {n.id: n for n in kb.nodes}
     meta = {

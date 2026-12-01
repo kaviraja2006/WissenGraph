@@ -29,6 +29,7 @@ from app.models import (
     HealthResponse,
     ModelListRequest,
     ModelOption,
+    NodeDetail,
     ProviderOut,
     ProvidersResponse,
     QueryRequest,
@@ -133,6 +134,22 @@ async def providers(request: Request) -> ProvidersResponse:
         providers=[ProviderOut(id=p.id, label=p.label, key_hint=p.key_hint) for p in PROVIDERS.values()],
         # "openrouter/vendor/model" -> "vendor/model"
         default_model=model.split("/", 1)[1] if model and "/" in model else model,
+    )
+
+
+@app.get("/api/nodes/{node_id}", response_model=NodeDetail)
+async def node_detail(node_id: str, request: Request) -> NodeDetail:
+    """A node's definition with its incoming and outgoing edges, from the loaded knowledge base."""
+    index = request.app.state.index
+    if index is None:
+        raise HTTPException(503, "The knowledge base could not be loaded on the server.")
+    node = index.nodes.get(node_id)
+    if node is None:
+        raise HTTPException(404, "No concept with that id.")
+    return NodeDetail(
+        node=node,
+        outgoing=index.outgoing.get(node_id, []),
+        incoming=index.incoming.get(node_id, []),
     )
 
 

@@ -123,3 +123,69 @@ def test_missing_configuration_gives_a_clear_message(blank_settings):
     assert not embedder.is_configured
     with pytest.raises(EmbeddingError, match="EMBEDDING_API_KEY"):
         asyncio.run(embedder.embed_query("hello"))
+
+
+def test_live_queries_give_up_quickly_on_a_rate_limit(blank_settings, monkeypatch):
+    sleeps = []
+
+    async def record(d):
+        sleeps.append(d)
+
+    monkeypatch.setattr(embed_module.asyncio, "sleep", record)
+    embedder, models = make(blank_settings, script=[api_error(429)] * 10)
+    with pytest.raises(EmbeddingError, match="try again shortly"):
+        asyncio.run(embedder.embed_query("q"))
+    assert len(models.calls) == embed_module.MAX_ATTEMPTS
+    assert sum(sleeps) < 20  # a user is not left waiting
+
+
+def test_ingestion_waits_out_a_rate_limit_with_long_pauses(blank_settings, monkeypatch):
+    sleeps = []
+
+    async def record(d):
+        sleeps.append(d)
+
+    monkeypatch.setattr(embed_module.asyncio, "sleep", record)
+    embedder, models = make(blank_settings, script=[api_error(429)] * 3)  # then succeeds
+    assert asyncio.run(embedder.embed_documents(["a"], patient=True)) == [[1.0, 1.0]]
+    assert sleeps == [5, 10, 20] and len(models.calls) == 4
+
+
+def test_ingestion_reports_a_possible_daily_quota_when_waiting_does_not_help(blank_settings, monkeypatch):
+    async def instant(_):
+        return None
+
+    monkeypatch.setattr(embed_module.asyncio, "sleep", instant)
+    embedder, models = make(blank_settings, script=[api_error(429)] * 20)
+    with pytest.raises(EmbeddingError, match="quota for the day"):
+        asyncio.run(embedder.embed_documents(["a"], patient=True))
+    assert len(models.calls) == embed_module.PATIENT_ATTEMPTS
+
+
+DAILY = (
+    "429 RESOURCE_EXHAUSTED. Quota exceeded for metric: embed_content_free_tier_requests, limit: 1000, "
+    "description: Embed content requests per day limit exceeded on Free Tier.\nPlease retry in 9h8m13.38s."
+)
+
+
+def test_a_daily_quota_fails_at_once_with_the_reset_time_and_never_the_key(blank_settings, monkeypatch):
+    sleeps = []
+
+    async def record(d):
+        sleeps.append(d)
+
+    monkeypatch.setattr(embed_module.asyncio, "sleep", record)
+    err = errors.APIError(429, {"error": {"message": DAILY + " key=test-key-123"}})
+    for patient in (False, True):
+        embedder, models = make(blank_settings, script=[err] * 5)
+        with pytest.raises(EmbeddingError) as e:
+            asyncio.run(embedder.embed_documents(["a"], patient=patient))
+        assert "daily quota is used up (resets in about 9h 8m)" in str(e.value)
+        assert "test-key-123" not in str(e.value)
+        assert len(models.calls) == 1 and sleeps == []  # no retries, no waiting
+
+
+def test_a_per_minute_429_is_still_retried(blank_settings):
+    embedder, models = make(blank_settings, script=[api_error(429)])
+    assert asyncio.run(embedder.embed_query("x")) == [1.0, 1.0]
+    assert len(models.calls) == 2

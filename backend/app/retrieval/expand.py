@@ -1,9 +1,14 @@
 """Graph expansion from the anchors. Fixed, parameterized Cypher; the LLM never writes it."""
 
+import logging
 from dataclasses import dataclass
+
+from neo4j.exceptions import ServiceUnavailable, SessionExpired
 
 from app.db.neo4j_client import Neo4jClient
 from app.models import Edge
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_HOPS = (2, 3)
 # Per anchor. rank() keeps at most 12 nodes, so a few dozen shortest paths are plenty.
@@ -65,7 +70,21 @@ async def expand(
     max_hops: int,
     path_limit: int = DEFAULT_PATH_LIMIT,
 ) -> Expansion:
-    """Walk from every anchor in one query, then fetch the parents of every node reached."""
+    """Walk from every anchor in one query, then fetch the parents of every node reached.
+
+    A connection the server has dropped surfaces as SessionExpired or ServiceUnavailable. The
+    walk only reads, so it is retried once, on a fresh connection from the pool.
+    """
+    try:
+        return await _expand_once(neo4j, anchor_ids, max_hops, path_limit)
+    except (SessionExpired, ServiceUnavailable):
+        logger.warning("Graph connection dropped; retrying once")
+        return await _expand_once(neo4j, anchor_ids, max_hops, path_limit)
+
+
+async def _expand_once(
+    neo4j: Neo4jClient, anchor_ids: list[str], max_hops: int, path_limit: int
+) -> Expansion:
     query = paths_query(max_hops)
     if not anchor_ids:
         return Expansion(paths=[], parent_edges=[])

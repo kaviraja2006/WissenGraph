@@ -287,3 +287,25 @@ def test_a_disconnect_closes_the_model_stream(blank_settings):
         pipeline_module.expand, pipeline_module.stream_tokens = orig_expand, orig_tokens
     assert closed == [True]
 
+
+def test_an_unplanned_failure_becomes_an_error_event_without_details(client, monkeypatch):
+    async def boom(*a, **k):
+        raise KeyError("secret internals " + SECRET)
+
+    monkeypatch.setattr(pipeline_module, "run_retrieval", boom)
+    response = ask(client)
+    assert response.status_code == 200
+    events = parse(response.text)
+    assert [n for n, _ in events] == ["error"]
+    assert events[0][1]["stage"] == "server"
+    assert "secret internals" not in response.text and SECRET not in response.text
+
+
+def test_node_route_returns_the_definition_and_both_edge_directions(client):
+    r = client.get("/api/nodes/trd-eventual-consistency-lag")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["node"]["id"] == "trd-eventual-consistency-lag"
+    assert any(e["type"] == "MITIGATED_BY" for e in body["outgoing"])
+    assert any(e["type"] == "CAUSES_TRADEOFF" for e in body["incoming"])
+    assert client.get("/api/nodes/pat-does-not-exist").status_code == 404

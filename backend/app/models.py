@@ -148,6 +148,12 @@ class GraphRAGResponse(BaseModel):
     invalid_citations: list[str] = Field(default_factory=list)
 
 
+class NodeDetail(BaseModel):
+    node: Node
+    outgoing: list[Edge] = Field(default_factory=list)
+    incoming: list[Edge] = Field(default_factory=list)
+
+
 class ComponentHealth(BaseModel):
     status: Literal["ok", "not_configured", "error"]
     detail: str | None = None

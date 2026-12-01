@@ -69,6 +69,13 @@ class KnowledgeIndex:
     def __init__(self, kb: KnowledgeBase) -> None:
         self.nodes: dict[str, Node] = {n.id: n for n in kb.nodes}
         self._ids = [n.id for n in kb.nodes]
+        self.edges = list(kb.edges)
+        # Edges by node, built once, so a node lookup does not scan the whole graph.
+        self.outgoing: dict[str, list] = defaultdict(list)
+        self.incoming: dict[str, list] = defaultdict(list)
+        for e in kb.edges:
+            self.outgoing[e.source].append(e)
+            self.incoming[e.target].append(e)
         # Meaning-carrying edges per node (PART_OF excluded): how much of a hub it is.
         self.degree: dict[str, int] = defaultdict(int)
         for e in kb.edges:
