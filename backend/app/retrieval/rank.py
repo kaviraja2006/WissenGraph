@@ -1,6 +1,8 @@
 """Score the expanded graph, trim it to the node cap and label each node's role.
 
     score(node) = max over paths of  anchor_score x decay^hops x product(edge weights)
+                  x reverse_hop_factor per causal edge walked backwards after the first hop
+                  x hub_factor per intermediate hub the path passes through
 
 Non-anchor scores are derived relevance scores, not probabilities.
 """
@@ -22,12 +24,23 @@ _ROLE_ORDER = {"anchor": 0, "primary": 1, "match": 2, "neighbor": 3, "context": 
 class Ranked:
     subgraph: Subgraph
     neighbors: list[NeighborInsight]
+    chains: list["Chain"]  # best multi-hop paths, strongest first, for the prompt
+
+
+@dataclass(frozen=True)
+class Chain:
+    node_ids: tuple[str, ...]
+    edges: tuple[Edge, ...]  # edges[i] joins node_ids[i] and node_ids[i + 1] in either direction
 
 
 @dataclass(frozen=True)
 class _Best:
     score: float
     nodes: tuple[str, ...]  # best path from an anchor, ending at this node
+    edges: tuple[Edge, ...] = ()
+
+MAX_CHAINS = 4
+_DIRECTED = ("CAUSES_TRADEOFF", "MITIGATED_BY", "DEPENDS_ON")
 
 
 def rank(
@@ -36,11 +49,12 @@ def rank(
     expansion: Expansion,
     nodes: dict[str, Node],
     settings: Settings,
+    degree: dict[str, int] | None = None,
 ) -> Ranked:
     anchor_score = {a.node_id: a.score for a in anchors if a.node_id in nodes}
-    best = _score_paths(anchor_score, expansion, settings)
+    best = _score_paths(anchor_score, expansion, settings, degree or {})
 
-    primary = _pick_primary(anchor_score, best, settings.max_primary_nodes)
+    primary = _pick_primary(anchor_score, best, settings.max_primary_nodes, settings.min_path_score)
     kept: dict[str, tuple[str, float]] = {
         n: ("anchor" if n in anchor_score else "primary", best[n].score) for n in primary
     }
@@ -57,9 +71,9 @@ def rank(
     # may not crowd neighbors out entirely, so neighbors go first up to a reserve of
     # CONTEXT_RESERVE slots, then context, then any neighbors that are left.
     path_edges = list({_key(e): e for p in expansion.paths for e in p.edges}.values())
-    _add_neighbors(kept, primary, path_edges, best, cap - CONTEXT_RESERVE)
+    _add_neighbors(kept, primary, path_edges, best, cap - CONTEXT_RESERVE, settings.min_path_score)
     _add_context(kept, expansion.parent_edges, nodes, cap)
-    _add_neighbors(kept, primary, path_edges, best, cap)
+    _add_neighbors(kept, primary, path_edges, best, cap, settings.min_path_score)
 
     edges = [
         e
@@ -76,11 +90,18 @@ def rank(
         ],
         edges=edges,
     )
-    return Ranked(subgraph=subgraph, neighbors=_insights(kept, primary, edges, nodes))
+    return Ranked(
+        subgraph=subgraph,
+        neighbors=_insights(kept, primary, edges, nodes),
+        chains=_chains(primary, anchor_score, best),
+    )
 
 
 def _score_paths(
-    anchor_score: dict[str, float], expansion: Expansion, settings: Settings
+    anchor_score: dict[str, float],
+    expansion: Expansion,
+    settings: Settings,
+    degree: dict[str, int],
 ) -> dict[str, _Best]:
     best = {a: _Best(s, (a,)) for a, s in anchor_score.items()}
     for path in expansion.paths:
@@ -90,21 +111,30 @@ def _score_paths(
         for hop, edge in enumerate(path.edges, start=1):
             weight = settings.edge_weights.get(edge.type.value, DEFAULT_EDGE_WEIGHT)
             score *= settings.hop_decay * weight
+            came_from = path.node_ids[hop - 1]
+            # Backwards along a causal edge after the first hop is how a path leaves the
+            # question's topic: trade-off -> some other pattern that also causes it.
+            if hop >= 2 and edge.type.value in _DIRECTED and edge.source != came_from:
+                score *= settings.reverse_hop_factor
+            # Passing through a hub (not starting from one) pulls in unrelated branches.
+            if hop >= 2 and degree.get(came_from, 0) >= settings.hub_degree:
+                score *= settings.hub_factor
             node_id = path.node_ids[hop]
             current = best.get(node_id)
             if current is None or score > current.score:
-                best[node_id] = _Best(score, path.node_ids[: hop + 1])
+                best[node_id] = _Best(score, path.node_ids[: hop + 1], path.edges[:hop])
     return best
 
 
 def _pick_primary(
-    anchor_score: dict[str, float], best: dict[str, _Best], limit: int
+    anchor_score: dict[str, float], best: dict[str, _Best], limit: int, min_score: float = 0.0
 ) -> list[str]:
     """Anchors first, then the best-scoring path nodes. A node is only added together
     with the path that reaches it, so the primary set stays connected."""
     chosen: list[str] = sorted(anchor_score, key=lambda a: (-anchor_score[a], a))[:limit]
     candidates = sorted(
-        (n for n in best if n not in anchor_score), key=lambda n: (-best[n].score, n)
+        (n for n in best if n not in anchor_score and best[n].score >= min_score),
+        key=lambda n: (-best[n].score, n),
     )
     for node_id in candidates:
         missing = [n for n in best[node_id].nodes if n not in chosen]
@@ -141,13 +171,20 @@ def _add_neighbors(
     path_edges: list[Edge],
     best: dict[str, _Best],
     cap: int,
+    min_score: float = 0.0,
 ) -> None:
-    """Direct neighbors of primary nodes that are not already in the subgraph."""
+    """Direct neighbors of primary nodes that are not already in the subgraph. Weak ones
+    are left out rather than used to fill the cap."""
     primary_set = set(primary)
     found: dict[str, float] = {}
     for e in path_edges:
         for inside, outside in ((e.source, e.target), (e.target, e.source)):
-            if inside in primary_set and outside not in kept and outside in best:
+            if (
+                inside in primary_set
+                and outside not in kept
+                and outside in best
+                and best[outside].score >= min_score
+            ):
                 found[outside] = best[outside].score
     for node_id in sorted(found, key=lambda n: (-found[n], n)):
         if len(kept) >= cap:
@@ -188,6 +225,24 @@ def _insights(
         )
     scores = {n: s for n, (_, s) in kept.items()}
     return sorted(cards, key=lambda c: (-scores[c.node_id], c.node_id))
+
+
+def _chains(
+    primary: list[str], anchor_score: dict[str, float], best: dict[str, _Best]
+) -> list[Chain]:
+    """The best path to each non-anchor primary node, longest first when one extends another,
+    strongest first overall. These are the reasoning chains the answer should follow."""
+    paths = {
+        best[n].nodes: best[n]
+        for n in primary
+        if n not in anchor_score and n in best and best[n].edges and set(best[n].nodes) <= set(primary)
+    }
+    maximal = [
+        b for nodes, b in paths.items()
+        if not any(o != nodes and o[: len(nodes)] == nodes for o in paths)
+    ]
+    maximal.sort(key=lambda b: (-b.score, b.nodes))
+    return [Chain(b.nodes, b.edges) for b in maximal[:MAX_CHAINS]]
 
 
 def _key(e: Edge) -> tuple[str, str, str]:

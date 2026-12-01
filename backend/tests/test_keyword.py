@@ -43,10 +43,20 @@ def test_multi_word_titles_match_across_punctuation():
     assert idx.title_match_ids("explain Queue-Based Load Leveling please") == ["pat-qbll"]
 
 
-def test_very_short_aliases_are_ignored():
-    idx = index(node("lb", "Load Balancing", aliases=["LB"]))
-    assert idx.title_match_ids("lb") == []
-    assert idx.title_match_ids("load balancing") == ["pat-lb"]
+def test_very_short_aliases_are_ignored_unless_allowlisted():
+    idx = index(node("rr", "Round Robin", aliases=["RR"]))
+    assert idx.title_match_ids("rr") == []
+    assert idx.title_match_ids("round robin") == ["pat-rr"]
+    lb = index(node("lb", "Load Balancing", aliases=["LB"]))
+    assert lb.title_match_ids("how does an lb work") == ["pat-lb"]
+
+
+def test_bm25_matches_plurals_and_inflections_but_names_stay_strict():
+    idx = index(node("retry", "Retry"), node("cache", "Cache Aside"), node("saga", "Saga Pattern"))
+    assert idx.bm25_search("retries", 3)[0][0] == "pat-retry"
+    assert idx.bm25_search("caching", 3)[0][0] == "pat-cache"
+    assert idx.bm25_search("sagas", 3)[0][0] == "pat-saga"
+    assert idx.title_match_ids("retries") == []  # exact names are whole-word only
 
 
 def test_a_name_inside_a_longer_matched_name_is_dropped():

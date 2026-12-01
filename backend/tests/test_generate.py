@@ -15,6 +15,7 @@ from app.llm.generate import (
     stream_tokens,
 )
 from app.models import Edge, Subgraph, SubgraphNode
+from app.retrieval.rank import Chain
 
 SECRET = "sk-super-secret-key"
 TARGET = LLMTarget(model="openrouter/x", api_key=SECRET)
@@ -42,17 +43,50 @@ SUBGRAPH = Subgraph(
 # --- prompt --------------------------------------------------------------------
 
 
-def test_prompt_contains_nodes_edges_notes_and_the_question():
+def test_prompt_is_tiered_by_role():
     system, user = build_messages("Why is it slow?", SUBGRAPH)
     assert system["role"] == "system" and "ONLY" in system["content"]
+    assert "Prioritize" in system["content"]
     text = user["content"]
-    for node in SUBGRAPH.nodes:
-        assert f"[{node.id}]" in text
-        if node.role != "context":  # context nodes send their summary instead
-            assert f"description of {node.id}" in text
-    assert "text match" in text  # the role is explained
+    for node_id in ("pat-a", "trd-t"):  # anchor and primary: full description
+        assert f"description of {node_id}" in text
+    for node_id in ("pat-m", "pat-n"):  # match and neighbor: id and short summary only
+        assert f"[{node_id}]" in text and f"description of {node_id}" not in text
+    assert "domain: D" in text  # the domain is inline
+    assert "[dom-d]" not in text  # parent domains are not listed as concepts
     assert "[pat-a] A --CAUSES_TRADEOFF--> [trd-t] T: replay lag" in text
     assert text.endswith("Question: Why is it slow?")
+
+
+def test_part_of_edges_stay_out_of_the_prompt():
+    sg = SUBGRAPH.model_copy(update={"edges": [
+        *SUBGRAPH.edges, Edge(source="pat-a", target="dom-d", type="PART_OF", note="hierarchy"),
+    ]})
+    text = build_messages("q", sg)[1]["content"]
+    assert "PART_OF" not in text and "hierarchy" not in text
+
+
+def test_reasoning_chains_are_written_in_walk_order():
+    chain = Chain(
+        ("pat-a", "trd-t", "pat-m"),
+        (
+            Edge(source="pat-a", target="trd-t", type="CAUSES_TRADEOFF", note="n"),
+            Edge(source="pat-m", target="trd-t", type="MITIGATED_BY", note="n"),
+        ),
+    )
+    text = build_messages("q", SUBGRAPH, [chain])[1]["content"]
+    assert "Reasoning chains" in text
+    assert "[pat-a] A --CAUSES_TRADEOFF--> [trd-t] T <--MITIGATED_BY-- [pat-m] M" in text
+    assert "Reasoning chains" not in build_messages("q", SUBGRAPH)[1]["content"]
+
+
+def test_temperature_is_passed_only_when_set(monkeypatch):
+    calls = patch_completion(monkeypatch, FakeStream([chunk("x")]))
+    collect(stream_tokens("q", SUBGRAPH, TARGET, 10))
+    assert "temperature" not in calls[0]
+    calls2 = patch_completion(monkeypatch, FakeStream([chunk("x")]))
+    collect(stream_tokens("q", SUBGRAPH, TARGET, 10, 30, 1, None, 0.1))
+    assert calls2[0]["temperature"] == 0.1
 
 
 def test_prompt_without_edges_says_so():
@@ -194,18 +228,18 @@ def test_closing_the_generator_closes_the_provider_stream(monkeypatch):
     assert stream.closed
 
 
-def test_context_nodes_send_only_their_summary():
+def test_context_nodes_are_not_sent_as_concepts():
     node = sg_node("dom-d", "context", 1, 0.0).model_copy(
         update={"summary": "SHORT", "description": "A VERY LONG DESCRIPTION"}
     )
     text = build_messages("q", Subgraph(nodes=[node]))[1]["content"]
-    assert "SHORT" in text and "VERY LONG" not in text
-    assert "description of pat-a" in build_messages("q", SUBGRAPH)[1]["content"]
+    assert "SHORT" not in text and "VERY LONG" not in text
 
 
 def test_a_partial_subgraph_does_not_break_the_prompt():
     partial = Subgraph(nodes=SUBGRAPH.nodes[:1], edges=SUBGRAPH.edges)
-    assert "[trd-t] trd-t" in build_messages("q", partial)[1]["content"]
+    text = build_messages("q", partial)[1]["content"]
+    assert "[pat-a]" in text and "CAUSES_TRADEOFF" not in text  # the edge's other end is missing
 
 
 def test_reasoning_effort_is_passed_only_when_set(monkeypatch):

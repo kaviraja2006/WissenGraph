@@ -103,10 +103,10 @@ def test_shared_names_are_reported():
     assert any("shared by" in w for w in validate(kb).warnings)
 
 
-def test_embedding_text_uses_title_description_and_tags():
-    n = node("pat-retry", 2, "Retry", tags=["resilience"])
-    assert embedding_text(n) == "Retry\nd\nTags: resilience"
-    assert embedding_text(node("pat-retry", 2, "Retry")) == "Retry\nd"
+def test_embedding_text_uses_title_aliases_summary_description_and_tags():
+    n = node("pat-retry", 2, "Retry", tags=["resilience"], aliases=["Retry Storm"])
+    assert embedding_text(n) == "Retry\nAlso known as: Retry Storm\ns\nd\nTags: resilience"
+    assert embedding_text(node("pat-retry", 2, "Retry")) == "Retry\ns\nd"
 
 
 def test_load_errors_are_readable(tmp_path):

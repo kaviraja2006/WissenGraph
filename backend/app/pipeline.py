@@ -17,7 +17,7 @@ from app.retrieval import router
 from app.retrieval.anchors import FusedHit, reciprocal_rank_fusion, select_anchors
 from app.retrieval.expand import expand
 from app.retrieval.keyword import KnowledgeIndex
-from app.retrieval.rank import rank
+from app.retrieval.rank import Chain, rank
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +47,7 @@ class RetrievalResult:
     reply_kind: str | None = None
     subgraph: Subgraph = field(default_factory=Subgraph)
     neighbors: list[NeighborInsight] = field(default_factory=list)
+    chains: list[Chain] = field(default_factory=list)
     anchors: list[FusedHit] = field(default_factory=list)
     matches: list[FusedHit] = field(default_factory=list)
     best_similarity: float | None = None
@@ -123,9 +124,13 @@ async def run_retrieval(question: str, max_hops: int, deps: Deps) -> RetrievalRe
             telemetry=t,
         )
 
-    fused = reciprocal_rank_fusion(vector_hits, keyword_ids, s.rrf_k)
+    fused = reciprocal_rank_fusion(
+        vector_hits, keyword_ids, s.rrf_k, s.vector_weight, s.keyword_weight
+    )
     anchors, matches = select_anchors(
-        fused, title_ids, s.anchor_count, s.text_match_count
+        fused, title_ids, s.anchor_count, s.text_match_count,
+        levels={i: n.level for i, n in deps.index.nodes.items()},
+        min_similarity=s.min_hit_similarity,
     )
 
     # Stage 2: expansion.
@@ -139,7 +144,7 @@ async def run_retrieval(question: str, max_hops: int, deps: Deps) -> RetrievalRe
 
     # Stage 3: ranking.
     step = time.perf_counter()
-    ranked = rank(anchors, matches, expansion, deps.index.nodes, s)
+    ranked = rank(anchors, matches, expansion, deps.index.nodes, s, deps.index.degree)
     t.rank_ms = _ms(step)
     t.total_ms = _ms(started)
 
@@ -147,6 +152,7 @@ async def run_retrieval(question: str, max_hops: int, deps: Deps) -> RetrievalRe
         route="graph_rag",
         subgraph=ranked.subgraph,
         neighbors=ranked.neighbors,
+        chains=ranked.chains,
         anchors=anchors,
         matches=matches,
         best_similarity=best_similarity,
@@ -204,6 +210,7 @@ async def run_query(
             stream_tokens(
                 question, result.subgraph, target, s.max_output_tokens,
                 s.llm_timeout_seconds, s.llm_num_retries, s.llm_reasoning_effort,
+                s.llm_temperature, result.chains,
             )
         ) as tokens:
             async for piece in tokens:

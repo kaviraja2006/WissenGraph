@@ -9,7 +9,8 @@ ALLOWED_HOPS = (2, 3)
 # Per anchor. rank() keeps at most 12 nodes, so a few dozen shortest paths are plenty.
 DEFAULT_PATH_LIMIT = 50
 
-# Meaning-carrying edges, followed in both directions. PART_OF is not walked here:
+# Meaning-carrying edges, followed in both directions. Paths never revisit a node, so a walk
+# cannot bounce A -> B -> A -> C through a shared neighbor. PART_OF is not walked here:
 # going down from a domain would pull in its whole branch.
 _PATHS_TEMPLATE = """
 UNWIND $anchor_ids AS anchor_id
@@ -17,6 +18,7 @@ CALL (anchor_id) {{
   MATCH p = (a:Concept {{id: anchor_id}})
         -[:DEPENDS_ON|CAUSES_TRADEOFF|MITIGATED_BY|ALTERNATIVE_TO*1..{hops}]-
         (n:Concept)
+  WHERE all(x IN nodes(p) WHERE single(y IN nodes(p) WHERE y = x))
   RETURN p
   ORDER BY length(p)
   LIMIT $limit

@@ -65,13 +65,14 @@ def scores(ranked) -> dict[str, float]:
 
 
 def test_scores_follow_the_decay_and_edge_weight_formula(blank_settings):
+    blank_settings.min_path_score = 0.0
     r = rank([hit("pat-a", 1.0)], [hit("pat-a", 1.0)], expansion(), NODES, blank_settings)
     s = scores(r)
     assert s["pat-a"] == 1.0
     assert s["trd-t"] == pytest.approx(0.7 * 1.0)
     assert s["cmp-c"] == pytest.approx(0.7 * 0.9)
     assert s["pat-b"] == pytest.approx(0.7 * 0.7 * 1.0 * 1.0)
-    assert s["pat-far"] == pytest.approx(0.7**3 * 1.0 * 1.0 * 0.7)
+    assert s["pat-far"] == pytest.approx(0.7**3 * 1.0 * 1.0 * 0.5)
 
 
 def test_anchor_score_scales_the_whole_walk(blank_settings):
@@ -93,6 +94,7 @@ def test_a_node_takes_its_best_path(blank_settings):
 
 
 def test_roles_anchor_primary_neighbor(blank_settings):
+    blank_settings.min_path_score = 0.0
     r = rank([hit("pat-a", 1.0)], [hit("pat-a", 1.0)], expansion(), NODES, blank_settings)
     got = roles(r)
     assert got["pat-a"] == "anchor"
@@ -152,6 +154,7 @@ def test_parents_appear_as_context_with_part_of_edges(blank_settings):
 
 
 def test_parent_chains_are_added_nearest_first(blank_settings):
+    blank_settings.min_path_score = 0.0
     nodes = {**NODES, **{n.id: n for n in [node("mid", 2)]}}
     # pat-a -> pat-mid -> dom-d  (pat-mid has the same level here only for the test)
     parents = [edge("pat-a", "PART_OF", "pat-mid"), edge("pat-mid", "PART_OF", "dom-d")]
@@ -232,3 +235,55 @@ def test_config_rejects_scores_that_could_exceed_one(blank_settings):
         Settings(_env_file=None, edge_weights={"DEPENDS_ON": 1.5})
     with pytest.raises(ValueError):
         Settings(_env_file=None, hop_decay=1.2)
+
+
+# --- precision rules ----------------------------------------------------------------
+
+
+def test_weak_paths_are_dropped_instead_of_filling_the_cap(blank_settings):
+    # pat-far scores 0.7^3 * 0.5 = 0.17, below the 0.25 floor, so it is not shown at all.
+    r = rank([hit("pat-a", 1.0)], [], expansion(), NODES, blank_settings)
+    assert "pat-far" not in roles(r)
+    assert roles(r)["pat-b"] == "primary"
+
+
+def test_a_backwards_causal_hop_after_the_first_is_penalized(blank_settings):
+    # pat-a -> trd-t is forward. From trd-t, going back along CAUSES_TRADEOFF to pat-x
+    # (another pattern that causes it) is a reverse hop and loses half its score.
+    nodes = {**NODES, "pat-x": node("x")}
+    ex = Expansion(
+        paths=[GraphPath("pat-a", ("pat-a", "trd-t", "pat-x"),
+                         (edge("pat-a", "CAUSES_TRADEOFF", "trd-t"), edge("pat-x", "CAUSES_TRADEOFF", "trd-t")))],
+        parent_edges=[],
+    )
+    blank_settings.min_path_score = 0.0
+    s = scores(rank([hit("pat-a", 1.0)], [], ex, nodes, blank_settings))
+    assert s["pat-x"] == pytest.approx(0.7 * 0.7 * 0.5)
+
+
+def test_a_first_hop_against_the_edge_direction_keeps_full_weight(blank_settings):
+    # Anchored on the trade-off itself, the patterns that cause it are directly relevant.
+    ex = Expansion(
+        paths=[GraphPath("trd-t", ("trd-t", "pat-a"), (edge("pat-a", "CAUSES_TRADEOFF", "trd-t"),))],
+        parent_edges=[],
+    )
+    assert scores(rank([hit("trd-t", 1.0)], [], ex, NODES, blank_settings))["pat-a"] == pytest.approx(0.7)
+
+
+def test_passing_through_a_hub_is_penalized(blank_settings):
+    ex = Expansion(
+        paths=[path("pat-a", ["pat-a", "pat-b", "cmp-c"], ["DEPENDS_ON", "DEPENDS_ON"])],
+        parent_edges=[],
+    )
+    blank_settings.min_path_score = 0.0
+    plain = scores(rank([hit("pat-a", 1.0)], [], ex, NODES, blank_settings))["cmp-c"]
+    hub = scores(rank([hit("pat-a", 1.0)], [], ex, NODES, blank_settings, degree={"pat-b": 8}))["cmp-c"]
+    assert hub == pytest.approx(plain * blank_settings.hub_factor, abs=1e-3)
+
+
+def test_chains_are_the_longest_best_paths_in_walk_order(blank_settings):
+    r = rank([hit("pat-a", 1.0)], [], expansion(), NODES, blank_settings)
+    ids = [c.node_ids for c in r.chains]
+    assert ("pat-a", "trd-t", "pat-b") in ids
+    assert ("pat-a", "cmp-c") in ids
+    assert ("pat-a", "trd-t") not in ids  # a prefix of a longer chain

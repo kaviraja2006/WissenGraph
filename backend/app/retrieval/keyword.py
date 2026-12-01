@@ -16,10 +16,14 @@ _TOKEN = re.compile(r"[a-z0-9]+")
 _STOPWORDS = frozenset(
     "a an and are as at be by can do does for from how i if in is it its of on or "
     "so than that the their then there these they this to was we what when which "
-    "who why will with would you your".split()
+    "who why will with would you your "
+    # question framing, not concepts
+    "about between choose difference differences explain prevent should system systems "
+    "design workflow versus vs using use used".split()
 )
-# One or two letter names ("LB", "RR") match ordinary words too often to be reliable.
+# One or two letter names match ordinary words too often to be reliable, except these.
 MIN_NAME_CHARS = 3
+SHORT_NAME_ALLOWLIST = frozenset({"lb"})
 
 
 def tokenize(text: str) -> list[str]:
@@ -27,8 +31,30 @@ def tokenize(text: str) -> list[str]:
     return _TOKEN.findall(text.casefold())
 
 
+def stem(token: str) -> str:
+    """Tiny suffix stripper so "retries", "sagas" and "caching" meet "retry", "saga" and
+    "cache". For BM25 only: exact name matching stays whole-word. It does not need to give
+    real words, only the same string for related forms."""
+    t = token
+    if len(t) <= 3 or t.isdigit():
+        return t
+    if t.endswith("ies") and len(t) > 4:
+        t = t[:-3] + "y"
+    elif t.endswith("sses"):
+        t = t[:-2]
+    elif t.endswith("ing") and len(t) > 5:
+        t = t[:-3]
+    elif t.endswith("ed") and len(t) > 4:
+        t = t[:-2]
+    elif t.endswith("s") and not t.endswith(("ss", "us", "is")):
+        t = t[:-1]
+    if t.endswith("e") and len(t) > 4:
+        t = t[:-1]
+    return t
+
+
 def _search_tokens(text: str) -> list[str]:
-    return [t for t in tokenize(text) if t not in _STOPWORDS]
+    return [stem(t) for t in tokenize(text) if t not in _STOPWORDS]
 
 
 @dataclass(frozen=True)
@@ -43,6 +69,12 @@ class KnowledgeIndex:
     def __init__(self, kb: KnowledgeBase) -> None:
         self.nodes: dict[str, Node] = {n.id: n for n in kb.nodes}
         self._ids = [n.id for n in kb.nodes]
+        # Meaning-carrying edges per node (PART_OF excluded): how much of a hub it is.
+        self.degree: dict[str, int] = defaultdict(int)
+        for e in kb.edges:
+            if e.type.value != "PART_OF":
+                self.degree[e.source] += 1
+                self.degree[e.target] += 1
 
         # Title and aliases are repeated so a name hit outweighs a passing mention.
         corpus = [
@@ -57,7 +89,8 @@ class KnowledgeIndex:
         for node in kb.nodes:
             for name in [node.title, *node.aliases]:
                 tokens = tuple(tokenize(name))
-                if not tokens or len("".join(tokens)) < MIN_NAME_CHARS:
+                short = len("".join(tokens)) < MIN_NAME_CHARS
+                if not tokens or (short and "".join(tokens) not in SHORT_NAME_ALLOWLIST):
                     continue
                 owners[tokens].setdefault(node.id, name)
         self._names = dict(owners)
