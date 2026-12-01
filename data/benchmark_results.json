@@ -1,0 +1,835 @@
+{
+  "generated_at": "2026-12-01T22:19:02+00:00",
+  "config": {
+    "k": 5,
+    "max_hops": 2,
+    "with_llm": false
+  },
+  "retrieval": {
+    "questions": 15,
+    "precision_at_5": 0.627,
+    "max_precision_at_5": 0.653,
+    "recall_at_5": 0.953,
+    "edge_recall": 1.0,
+    "multi_hop_questions": 14,
+    "multi_hop_accuracy": 1.0
+  },
+  "latency_ms": {
+    "route_ms": 0.1,
+    "embed_ms": 542.7,
+    "vector_ms": 1.9,
+    "keyword_ms": 0.8,
+    "graph_ms": 203.9,
+    "rank_ms": 0.2,
+    "total_ms": 747.4
+  },
+  "routing": {
+    "total": 34,
+    "correct": 34,
+    "accuracy": 1.0,
+    "wrongly_blocked": [],
+    "failures": []
+  },
+  "llm": null,
+  "questions": [
+    {
+      "id": "q01",
+      "question": "If we adopt Event Sourcing with Kafka, what consistency trade-offs occur and which pattern resolves read latency?",
+      "expected_nodes": [
+        "pat-event-sourcing",
+        "trd-eventual-consistency-lag",
+        "pat-materialized-view"
+      ],
+      "retrieved_nodes": [
+        "pat-event-sourcing",
+        "trd-eventual-consistency-lag",
+        "cmp-message-broker",
+        "pat-cqrs",
+        "pat-materialized-view"
+      ],
+      "missed_nodes": [],
+      "precision": 0.6,
+      "max_precision": 0.6,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "pat-event-sourcing",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-eventual-consistency-lag",
+          "found": true
+        },
+        {
+          "source": "trd-eventual-consistency-lag",
+          "type": "MITIGATED_BY",
+          "target": "pat-materialized-view",
+          "found": true
+        }
+      ],
+      "edges_found": 2,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "pat-event-sourcing",
+        "trd-eventual-consistency-lag",
+        "cmp-message-broker"
+      ],
+      "telemetry": {
+        "route_ms": 0.0,
+        "embed_ms": 1383.1,
+        "vector_ms": 114.4,
+        "keyword_ms": 1.1,
+        "graph_ms": 1608.9,
+        "rank_ms": 0.3,
+        "total_ms": 3106.9
+      }
+    },
+    {
+      "id": "q02",
+      "question": "What problem does retrying a failing call introduce, and which pattern limits it?",
+      "expected_nodes": [
+        "pat-retry",
+        "trd-persistent-fault-amplification",
+        "pat-circuit-breaker"
+      ],
+      "retrieved_nodes": [
+        "pat-retry",
+        "trd-persistent-fault-amplification",
+        "pat-circuit-breaker",
+        "pat-throttling",
+        "trd-throttling-rejection-errors"
+      ],
+      "missed_nodes": [],
+      "precision": 0.6,
+      "max_precision": 0.6,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "pat-retry",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-persistent-fault-amplification",
+          "found": true
+        },
+        {
+          "source": "trd-persistent-fault-amplification",
+          "type": "MITIGATED_BY",
+          "target": "pat-circuit-breaker",
+          "found": true
+        }
+      ],
+      "edges_found": 2,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "pat-retry",
+        "trd-persistent-fault-amplification",
+        "pat-circuit-breaker"
+      ],
+      "telemetry": {
+        "route_ms": 0.1,
+        "embed_ms": 566.8,
+        "vector_ms": 2.8,
+        "keyword_ms": 0.7,
+        "graph_ms": 161.4,
+        "rank_ms": 0.1,
+        "total_ms": 731.4
+      }
+    },
+    {
+      "id": "q03",
+      "question": "Our competing consumers sometimes process the same message twice. Why does that happen and how do we make it safe?",
+      "expected_nodes": [
+        "pat-competing-consumers",
+        "trd-duplicate-message-processing",
+        "pat-idempotent-consumer"
+      ],
+      "retrieved_nodes": [
+        "trd-duplicate-message-processing",
+        "pat-competing-consumers",
+        "pat-idempotent-consumer",
+        "cmp-message-queue-buffer",
+        "trd-eventual-consistency-and-duplicates"
+      ],
+      "missed_nodes": [],
+      "precision": 0.6,
+      "max_precision": 0.6,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "pat-competing-consumers",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-duplicate-message-processing",
+          "found": true
+        },
+        {
+          "source": "trd-duplicate-message-processing",
+          "type": "MITIGATED_BY",
+          "target": "pat-idempotent-consumer",
+          "found": true
+        }
+      ],
+      "edges_found": 2,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "trd-duplicate-message-processing",
+        "pat-competing-consumers",
+        "pat-idempotent-consumer"
+      ],
+      "telemetry": {
+        "route_ms": 0.1,
+        "embed_ms": 556.9,
+        "vector_ms": 1.8,
+        "keyword_ms": 0.8,
+        "graph_ms": 164.3,
+        "rank_ms": 0.2,
+        "total_ms": 723.4
+      }
+    },
+    {
+      "id": "q04",
+      "question": "A saga for a payment workflow fails halfway through. What goes wrong and how is it undone?",
+      "expected_nodes": [
+        "pat-saga",
+        "trd-partial-distributed-failure",
+        "pat-compensating-transaction"
+      ],
+      "retrieved_nodes": [
+        "trd-partial-distributed-failure",
+        "pat-saga",
+        "pat-compensating-transaction",
+        "pat-scheduler-agent-supervisor",
+        "trd-eventual-consistency-and-duplicates"
+      ],
+      "missed_nodes": [],
+      "precision": 0.6,
+      "max_precision": 0.6,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "pat-saga",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-partial-distributed-failure",
+          "found": true
+        },
+        {
+          "source": "trd-partial-distributed-failure",
+          "type": "MITIGATED_BY",
+          "target": "pat-compensating-transaction",
+          "found": true
+        }
+      ],
+      "edges_found": 2,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "trd-partial-distributed-failure",
+        "pat-saga",
+        "pat-compensating-transaction"
+      ],
+      "telemetry": {
+        "route_ms": 0.1,
+        "embed_ms": 499.6,
+        "vector_ms": 1.8,
+        "keyword_ms": 0.7,
+        "graph_ms": 155.2,
+        "rank_ms": 0.2,
+        "total_ms": 657.0
+      }
+    },
+    {
+      "id": "q05",
+      "question": "We are migrating a legacy system a piece at a time with the strangler fig approach. What coupling risk appears and what shields the new code?",
+      "expected_nodes": [
+        "pat-strangler-fig",
+        "trd-legacy-schema-coupling",
+        "pat-anti-corruption-layer"
+      ],
+      "retrieved_nodes": [
+        "pat-strangler-fig",
+        "trd-legacy-schema-coupling",
+        "pat-anti-corruption-layer",
+        "cmp-horizontal-layered-tiers",
+        "trd-low-release-agility"
+      ],
+      "missed_nodes": [],
+      "precision": 0.6,
+      "max_precision": 0.6,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "pat-strangler-fig",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-legacy-schema-coupling",
+          "found": true
+        },
+        {
+          "source": "trd-legacy-schema-coupling",
+          "type": "MITIGATED_BY",
+          "target": "pat-anti-corruption-layer",
+          "found": true
+        }
+      ],
+      "edges_found": 2,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "pat-strangler-fig",
+        "trd-legacy-schema-coupling",
+        "pat-anti-corruption-layer"
+      ],
+      "telemetry": {
+        "route_ms": 0.1,
+        "embed_ms": 699.4,
+        "vector_ms": 2.0,
+        "keyword_ms": 0.8,
+        "graph_ms": 187.9,
+        "rank_ms": 0.2,
+        "total_ms": 889.8
+      }
+    },
+    {
+      "id": "q06",
+      "question": "Why does throttling make clients see errors, and which pattern deals with that?",
+      "expected_nodes": [
+        "pat-throttling",
+        "trd-throttling-rejection-errors",
+        "pat-rate-limiting"
+      ],
+      "retrieved_nodes": [
+        "trd-throttling-rejection-errors",
+        "pat-throttling",
+        "pat-rate-limiting",
+        "pat-retry",
+        "pat-circuit-breaker"
+      ],
+      "missed_nodes": [],
+      "precision": 0.6,
+      "max_precision": 0.6,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "pat-throttling",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-throttling-rejection-errors",
+          "found": true
+        },
+        {
+          "source": "trd-throttling-rejection-errors",
+          "type": "MITIGATED_BY",
+          "target": "pat-rate-limiting",
+          "found": true
+        }
+      ],
+      "edges_found": 2,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "trd-throttling-rejection-errors",
+        "pat-throttling",
+        "pat-rate-limiting"
+      ],
+      "telemetry": {
+        "route_ms": 0.1,
+        "embed_ms": 578.9,
+        "vector_ms": 2.0,
+        "keyword_ms": 1.0,
+        "graph_ms": 159.7,
+        "rank_ms": 0.1,
+        "total_ms": 741.0
+      }
+    },
+    {
+      "id": "q07",
+      "question": "Our layered n-tier application is hard to release independently. What is the trade-off and which architecture addresses it?",
+      "expected_nodes": [
+        "pat-n-tier",
+        "trd-low-release-agility",
+        "pat-microservices"
+      ],
+      "retrieved_nodes": [
+        "trd-low-release-agility",
+        "pat-n-tier",
+        "cmp-horizontal-layered-tiers",
+        "pat-microservices",
+        "pat-web-queue-worker"
+      ],
+      "missed_nodes": [],
+      "precision": 0.6,
+      "max_precision": 0.6,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "pat-n-tier",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-low-release-agility",
+          "found": true
+        },
+        {
+          "source": "trd-low-release-agility",
+          "type": "MITIGATED_BY",
+          "target": "pat-microservices",
+          "found": true
+        }
+      ],
+      "edges_found": 2,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "trd-low-release-agility",
+        "pat-n-tier",
+        "cmp-horizontal-layered-tiers"
+      ],
+      "telemetry": {
+        "route_ms": 0.1,
+        "embed_ms": 542.7,
+        "vector_ms": 2.0,
+        "keyword_ms": 0.8,
+        "graph_ms": 291.3,
+        "rank_ms": 0.4,
+        "total_ms": 836.5
+      }
+    },
+    {
+      "id": "q08",
+      "question": "If we move from n-tier to microservices to improve release agility, what new problem do we take on and what mitigates that?",
+      "expected_nodes": [
+        "pat-n-tier",
+        "trd-low-release-agility",
+        "pat-microservices",
+        "trd-distributed-complexity-and-latency",
+        "pat-web-queue-worker"
+      ],
+      "retrieved_nodes": [
+        "trd-low-release-agility",
+        "pat-microservices",
+        "pat-n-tier",
+        "pat-web-queue-worker",
+        "trd-big-ball-of-mud"
+      ],
+      "missed_nodes": [
+        "trd-distributed-complexity-and-latency"
+      ],
+      "precision": 0.8,
+      "max_precision": 1.0,
+      "recall": 0.8,
+      "expected_edges": [
+        {
+          "source": "pat-n-tier",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-low-release-agility",
+          "found": true
+        },
+        {
+          "source": "trd-low-release-agility",
+          "type": "MITIGATED_BY",
+          "target": "pat-microservices",
+          "found": true
+        },
+        {
+          "source": "pat-microservices",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-distributed-complexity-and-latency",
+          "found": true
+        }
+      ],
+      "edges_found": 3,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "trd-low-release-agility",
+        "pat-microservices",
+        "pat-n-tier"
+      ],
+      "telemetry": {
+        "route_ms": 0.1,
+        "embed_ms": 549.4,
+        "vector_ms": 1.9,
+        "keyword_ms": 0.7,
+        "graph_ms": 268.7,
+        "rank_ms": 0.4,
+        "total_ms": 820.7
+      }
+    },
+    {
+      "id": "q09",
+      "question": "One big server keeps falling over under load. What is the risk of that design and what are two ways to fix it?",
+      "expected_nodes": [
+        "pat-vertical-scaling",
+        "trd-single-point-bottleneck",
+        "pat-load-balancing",
+        "pat-horizontal-scaling"
+      ],
+      "retrieved_nodes": [
+        "trd-single-point-bottleneck",
+        "pat-load-balancing",
+        "pat-horizontal-scaling",
+        "pat-vertical-scaling",
+        "cmp-geo-routing"
+      ],
+      "missed_nodes": [],
+      "precision": 0.8,
+      "max_precision": 0.8,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "pat-vertical-scaling",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-single-point-bottleneck",
+          "found": true
+        },
+        {
+          "source": "trd-single-point-bottleneck",
+          "type": "MITIGATED_BY",
+          "target": "pat-load-balancing",
+          "found": true
+        },
+        {
+          "source": "trd-single-point-bottleneck",
+          "type": "MITIGATED_BY",
+          "target": "pat-horizontal-scaling",
+          "found": true
+        }
+      ],
+      "edges_found": 3,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "trd-single-point-bottleneck",
+        "pat-load-balancing",
+        "pat-horizontal-scaling"
+      ],
+      "telemetry": {
+        "route_ms": 0.1,
+        "embed_ms": 537.0,
+        "vector_ms": 1.7,
+        "keyword_ms": 0.8,
+        "graph_ms": 906.7,
+        "rank_ms": 0.2,
+        "total_ms": 1445.9
+      }
+    },
+    {
+      "id": "q10",
+      "question": "How do caches end up serving stale data, and how can we keep an eye on that?",
+      "expected_nodes": [
+        "pat-caching",
+        "trd-cache-staleness-overhead",
+        "pat-monitoring-observability"
+      ],
+      "retrieved_nodes": [
+        "trd-cache-staleness-overhead",
+        "pat-cache-aside",
+        "trd-eventual-consistency-lag",
+        "pat-caching",
+        "pat-monitoring-observability"
+      ],
+      "missed_nodes": [],
+      "precision": 0.6,
+      "max_precision": 0.6,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "pat-caching",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-cache-staleness-overhead",
+          "found": true
+        },
+        {
+          "source": "trd-cache-staleness-overhead",
+          "type": "MITIGATED_BY",
+          "target": "pat-monitoring-observability",
+          "found": true
+        }
+      ],
+      "edges_found": 2,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "trd-cache-staleness-overhead",
+        "pat-cache-aside",
+        "trd-eventual-consistency-lag"
+      ],
+      "telemetry": {
+        "route_ms": 0.0,
+        "embed_ms": 541.2,
+        "vector_ms": 1.7,
+        "keyword_ms": 0.7,
+        "graph_ms": 203.9,
+        "rank_ms": 0.4,
+        "total_ms": 747.4
+      }
+    },
+    {
+      "id": "q11",
+      "question": "Our SQL schema does not fit the workload. What is the mismatch and what is the alternative?",
+      "expected_nodes": [
+        "pat-sql-database",
+        "trd-schema-workload-mismatch",
+        "pat-nosql-database"
+      ],
+      "retrieved_nodes": [
+        "trd-schema-workload-mismatch",
+        "pat-sql-database",
+        "pat-nosql-database",
+        "trd-eventual-consistency-lag"
+      ],
+      "missed_nodes": [],
+      "precision": 0.6,
+      "max_precision": 0.6,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "pat-sql-database",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-schema-workload-mismatch",
+          "found": true
+        },
+        {
+          "source": "trd-schema-workload-mismatch",
+          "type": "MITIGATED_BY",
+          "target": "pat-nosql-database",
+          "found": true
+        }
+      ],
+      "edges_found": 2,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "trd-schema-workload-mismatch",
+        "pat-sql-database",
+        "pat-nosql-database"
+      ],
+      "telemetry": {
+        "route_ms": 0.0,
+        "embed_ms": 514.6,
+        "vector_ms": 2.1,
+        "keyword_ms": 0.7,
+        "graph_ms": 170.3,
+        "rank_ms": 0.1,
+        "total_ms": 687.4
+      }
+    },
+    {
+      "id": "q12",
+      "question": "When we replicate data across regions, what do we trade off during a network partition, and what helps?",
+      "expected_nodes": [
+        "cmp-data-replication",
+        "trd-cap-consistency-availability",
+        "pat-cap-theorem",
+        "pat-fault-tolerance"
+      ],
+      "retrieved_nodes": [
+        "trd-cap-consistency-availability",
+        "pat-cap-theorem",
+        "trd-cache-staleness-overhead",
+        "cmp-data-replication",
+        "pat-fault-tolerance"
+      ],
+      "missed_nodes": [],
+      "precision": 0.8,
+      "max_precision": 0.8,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "cmp-data-replication",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-cap-consistency-availability",
+          "found": true
+        },
+        {
+          "source": "trd-cap-consistency-availability",
+          "type": "MITIGATED_BY",
+          "target": "pat-fault-tolerance",
+          "found": true
+        }
+      ],
+      "edges_found": 2,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "trd-cap-consistency-availability",
+        "pat-cap-theorem",
+        "trd-cache-staleness-overhead"
+      ],
+      "telemetry": {
+        "route_ms": 0.1,
+        "embed_ms": 534.1,
+        "vector_ms": 1.9,
+        "keyword_ms": 1.2,
+        "graph_ms": 427.7,
+        "rank_ms": 0.2,
+        "total_ms": 964.2
+      }
+    },
+    {
+      "id": "q13",
+      "question": "Which queue-based pattern smooths out traffic spikes, and what component does it rely on?",
+      "expected_nodes": [
+        "pat-queue-based-load-leveling",
+        "cmp-message-queue-buffer"
+      ],
+      "retrieved_nodes": [
+        "pat-event-driven-queues",
+        "pat-queue-based-load-leveling",
+        "trd-async-lag-queue-load",
+        "pat-horizontal-scaling",
+        "cmp-message-broker"
+      ],
+      "missed_nodes": [
+        "cmp-message-queue-buffer"
+      ],
+      "precision": 0.2,
+      "max_precision": 0.4,
+      "recall": 0.5,
+      "expected_edges": [
+        {
+          "source": "pat-queue-based-load-leveling",
+          "type": "DEPENDS_ON",
+          "target": "cmp-message-queue-buffer",
+          "found": true
+        }
+      ],
+      "edges_found": 1,
+      "multi_hop": false,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "pat-event-driven-queues",
+        "pat-queue-based-load-leveling",
+        "trd-async-lag-queue-load"
+      ],
+      "telemetry": {
+        "route_ms": 0.0,
+        "embed_ms": 488.1,
+        "vector_ms": 1.9,
+        "keyword_ms": 0.8,
+        "graph_ms": 185.0,
+        "rank_ms": 0.2,
+        "total_ms": 675.4
+      }
+    },
+    {
+      "id": "q14",
+      "question": "What lag shows up with asynchronous event-driven message queues, and how do we scale it away?",
+      "expected_nodes": [
+        "pat-event-driven-queues",
+        "trd-async-lag-queue-load",
+        "pat-horizontal-scaling"
+      ],
+      "retrieved_nodes": [
+        "trd-async-lag-queue-load",
+        "pat-event-driven-queues",
+        "trd-eventual-consistency-and-duplicates",
+        "pat-horizontal-scaling",
+        "pat-event-driven"
+      ],
+      "missed_nodes": [],
+      "precision": 0.6,
+      "max_precision": 0.6,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "pat-event-driven-queues",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-async-lag-queue-load",
+          "found": true
+        },
+        {
+          "source": "trd-async-lag-queue-load",
+          "type": "MITIGATED_BY",
+          "target": "pat-horizontal-scaling",
+          "found": true
+        }
+      ],
+      "edges_found": 2,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "trd-async-lag-queue-load",
+        "pat-event-driven-queues",
+        "trd-eventual-consistency-and-duplicates"
+      ],
+      "telemetry": {
+        "route_ms": 0.0,
+        "embed_ms": 597.9,
+        "vector_ms": 1.9,
+        "keyword_ms": 0.8,
+        "graph_ms": 240.7,
+        "rank_ms": 0.2,
+        "total_ms": 841.0
+      }
+    },
+    {
+      "id": "q15",
+      "question": "Should we stay with a monolith or move to microservices, and what does the microservices route cost us operationally?",
+      "expected_nodes": [
+        "pat-monolith-architecture",
+        "pat-microservices",
+        "trd-service-complexity-overhead",
+        "pat-monitoring-observability"
+      ],
+      "retrieved_nodes": [
+        "trd-service-complexity-overhead",
+        "pat-microservices",
+        "pat-monolith-architecture",
+        "pat-monitoring-observability",
+        "trd-big-ball-of-mud"
+      ],
+      "missed_nodes": [],
+      "precision": 0.8,
+      "max_precision": 0.8,
+      "recall": 1.0,
+      "expected_edges": [
+        {
+          "source": "pat-monolith-architecture",
+          "type": "ALTERNATIVE_TO",
+          "target": "pat-microservices",
+          "found": true
+        },
+        {
+          "source": "pat-microservices",
+          "type": "CAUSES_TRADEOFF",
+          "target": "trd-service-complexity-overhead",
+          "found": true
+        },
+        {
+          "source": "trd-service-complexity-overhead",
+          "type": "MITIGATED_BY",
+          "target": "pat-monitoring-observability",
+          "found": true
+        }
+      ],
+      "edges_found": 3,
+      "multi_hop": true,
+      "chain_complete": true,
+      "route": "graph_rag",
+      "anchors": [
+        "trd-service-complexity-overhead",
+        "pat-microservices",
+        "pat-monolith-architecture"
+      ],
+      "telemetry": {
+        "route_ms": 0.0,
+        "embed_ms": 489.9,
+        "vector_ms": 2.6,
+        "keyword_ms": 0.8,
+        "graph_ms": 249.4,
+        "rank_ms": 0.3,
+        "total_ms": 742.3
+      }
+    }
+  ]
+}
