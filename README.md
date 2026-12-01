@@ -4,7 +4,7 @@
 
 *Wissen* is German for "knowledge". The name is a nod to Wissen Technologies and to the knowledge graph at the core of the engine.
 
-> **Status: backend foundation done.** Configuration, data models and the Neo4j and ChromaDB connections work, and the health route reports both. Ingestion, retrieval, answering and the web app are not built yet. See the [development plan](docs/DEVELOPMENT_PLAN.md).
+> **Status: knowledge base ingested.** The 92-node, 155-edge knowledge base is validated and loaded into Neo4j AuraDB and ChromaDB, and the two stores match. Retrieval, answering and the web app are not built yet. See the [development plan](docs/DEVELOPMENT_PLAN.md).
 
 ## The problem
 
@@ -177,7 +177,7 @@ No results yet. Latency design targets are about 25 ms for vector search, 40 ms 
 ## Roadmap
 
 - [x] Scaffold, AuraDB connection and data models
-- [ ] Dataset and dual-index ingestion
+- [x] Dataset and dual-index ingestion
 - [ ] Intent routing, hybrid retrieval and graph traversal
 - [ ] LLM streaming API
 - [ ] React and React Flow interface

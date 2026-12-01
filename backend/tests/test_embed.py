@@ -1,0 +1,125 @@
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+from google.genai import errors, types
+from pydantic import SecretStr
+
+from app.llm import embed as embed_module
+from app.llm.embed import Embedder, EmbeddingError
+
+
+class FakeModels:
+    def __init__(self, script):
+        self.script = list(script)  # each item: an exception to raise or None
+        self.calls: list[list[str]] = []
+
+    async def embed_content(self, model, contents):
+        # Each text must arrive as its own Content, as the real API requires for
+        # one vector per text.
+        assert all(isinstance(c, types.Content) for c in contents)
+        texts = [c.parts[0].text for c in contents]
+        self.calls.append(texts)
+        step = self.script.pop(0) if self.script else None
+        if step is not None:
+            raise step
+        # one distinct vector per text so order can be checked
+        return SimpleNamespace(
+            embeddings=[SimpleNamespace(values=[float(len(t)), 1.0]) for t in texts]
+        )
+
+
+def make(settings, script=(), batch=50):
+    settings = settings.model_copy(
+        update={
+            "embedding_model": "gemini-embedding-2",
+            "embedding_api_key": SecretStr("test-key-123"),
+            "embedding_batch_size": batch,
+        }
+    )
+    models = FakeModels(script)
+    client = SimpleNamespace(aio=SimpleNamespace(models=models))
+    return Embedder(settings, client=client), models
+
+
+def api_error(code):
+    return errors.APIError(code, {"error": {"message": "boom test-key-123"}})
+
+
+@pytest.fixture(autouse=True)
+def no_sleep(monkeypatch):
+    async def instant(_):
+        return None
+
+    monkeypatch.setattr(embed_module.asyncio, "sleep", instant)
+
+
+def test_batches_and_keeps_order(blank_settings):
+    embedder, models = make(blank_settings, batch=2)
+    vectors = asyncio.run(embedder.embed_documents(["a", "bb", "ccc", "dddd", "e"]))
+
+    assert [len(c) for c in models.calls] == [2, 2, 1]
+    assert [v[0] for v in vectors] == [1.0, 2.0, 3.0, 4.0, 1.0]
+
+
+def test_query_returns_one_vector(blank_settings):
+    embedder, _ = make(blank_settings)
+    assert asyncio.run(embedder.embed_query("hello")) == [5.0, 1.0]
+
+
+def test_retries_rate_limit_then_succeeds(blank_settings):
+    embedder, models = make(blank_settings, script=[api_error(429), api_error(503)])
+    asyncio.run(embedder.embed_documents(["a"]))
+    assert len(models.calls) == 3
+
+
+def test_gives_up_after_repeated_failures(blank_settings):
+    embedder, models = make(blank_settings, script=[api_error(429)] * 4)
+    with pytest.raises(EmbeddingError, match="rate limit"):
+        asyncio.run(embedder.embed_documents(["a"]))
+    assert len(models.calls) == 4
+
+
+def test_bad_key_fails_fast_without_leaking_it(blank_settings):
+    embedder, models = make(blank_settings, script=[api_error(403)])
+    with pytest.raises(EmbeddingError) as info:
+        asyncio.run(embedder.embed_documents(["a"]))
+    assert len(models.calls) == 1
+    assert "test-key-123" not in str(info.value)
+
+
+def test_empty_text_is_rejected_and_empty_list_is_free(blank_settings):
+    embedder, models = make(blank_settings)
+    assert asyncio.run(embedder.embed_documents([])) == []
+    with pytest.raises(EmbeddingError):
+        asyncio.run(embedder.embed_documents(["ok", "   "]))
+    assert models.calls == []
+
+
+def test_timeouts_are_retried_with_logging(blank_settings, caplog):
+    embedder, models = make(blank_settings, script=[TimeoutError(), OSError()])
+    with caplog.at_level("WARNING"):
+        asyncio.run(embedder.embed_documents(["a"]))
+    assert len(models.calls) == 3
+    assert sum("retry" in r.message for r in caplog.records) == 2
+
+
+def test_aclose_closes_the_session_once_and_is_safe_to_repeat(blank_settings):
+    closed = []
+
+    async def aclose():
+        closed.append(1)
+
+    embedder, _ = make(blank_settings)
+    embedder._client.aio.aclose = aclose
+    asyncio.run(embedder.aclose())
+    asyncio.run(embedder.aclose())
+    assert closed == [1]
+    assert asyncio.run(Embedder(blank_settings).aclose()) is None
+
+
+def test_missing_configuration_gives_a_clear_message(blank_settings):
+    embedder = Embedder(blank_settings)
+    assert not embedder.is_configured
+    with pytest.raises(EmbeddingError, match="EMBEDDING_API_KEY"):
+        asyncio.run(embedder.embed_query("hello"))

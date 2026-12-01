@@ -1,0 +1,2220 @@
+{
+  "nodes": [
+    {
+      "id": "dom-reliability",
+      "title": "Reliability",
+      "level": 1,
+      "domain": "Reliability",
+      "summary": "An Azure Well-Architected Framework pillar focused on ensuring distributed cloud workloads recover from failures and continue operating consistently.",
+      "description": "Reliability patterns address transient faults, cascading failures, duplicate message deliveries, and network unreliability across distributed cloud applications. Architects apply these patterns to compensate for distributed computing fallacies such as unreliable networks and changing topologies. Without reliability mitigations, persistent remote faults, heavy traffic spikes, or partial distributed transactions can degrade availability and corrupt data consistency.",
+      "tags": [],
+      "aliases": [
+        "Fault Tolerance",
+        "Resilience",
+        "High Availability"
+      ]
+    },
+    {
+      "id": "dom-performance-efficiency",
+      "title": "Performance Efficiency",
+      "level": 1,
+      "domain": "Performance Efficiency",
+      "summary": "An Azure Well-Architected Framework pillar focused on enabling workloads to scale effectively and meet performance demands under varying loads.",
+      "description": "Performance efficiency patterns optimize read/write throughput, smooth intermittent traffic surges, and decouple slow backend operations from responsive frontends. They are used when data stores cannot keep up with read queries, message buses face oversized payloads, or synchronous processing blocks client hosts. Key failure modes addressed include high latency, resource exhaustion under heavy load, and query bottlenecks on poorly formatted data.",
+      "tags": [],
+      "aliases": [
+        "Scalability",
+        "Throughput Optimization",
+        "Latency Reduction"
+      ]
+    },
+    {
+      "id": "dom-security",
+      "title": "Security",
+      "level": 1,
+      "domain": "Security",
+      "summary": "An Azure Well-Architected Framework pillar focused on protecting cloud applications, data, and endpoints from unauthorized access and untrusted inputs.",
+      "description": "Security patterns isolate sensitive backend services, validate external requests, delegate identity management, and restrict direct resource access using scoped tokens. They compensate for the distributed computing fallacy that the network is secure. Failure to enforce boundary validation, tenant throttling, or asset verification exposes private backends to malformed payloads, resource abuse, and unverified external assets.",
+      "tags": [],
+      "aliases": [
+        "Access Control",
+        "Workload Protection",
+        "Ingress Security"
+      ]
+    },
+    {
+      "id": "dom-operational-excellence",
+      "title": "Operational Excellence",
+      "level": 1,
+      "domain": "Operational Excellence",
+      "summary": "An Azure Well-Architected Framework pillar focused on processes and architectures that keep distributed systems observable, maintainable, and smoothly deployable.",
+      "description": "Operational excellence patterns centralize configuration, enable incremental legacy migration, expose health endpoints, and decouple service coordination. They directly counter distributed computing fallacies regarding delayed observability, simple component versioning, and single-administrator assumptions. Trade-offs often involve managing distributed coordination or maintaining intermediary layers during gradual system transitions.",
+      "tags": [],
+      "aliases": [
+        "Manageability",
+        "Deployment & Monitoring",
+        "Observability"
+      ]
+    },
+    {
+      "id": "dom-cost-optimization",
+      "title": "Cost Optimization",
+      "level": 1,
+      "domain": "Cost Optimization",
+      "summary": "An Azure Well-Architected Framework pillar focused on maximizing business value while minimizing unnecessary compute, storage, and messaging expenses.",
+      "description": "Cost optimization patterns consolidate underutilized computational units, offload static asset delivery to cloud storage, and prevent message buses from carrying oversized payloads. They are applied when over-provisioned compute instances, redundant gateway logic, or unbuffered peak traffic drive up infrastructure spend. Poorly balanced cost optimizations can introduce shared failure domains if consolidation lacks proper isolation.",
+      "tags": [],
+      "aliases": [
+        "Resource Efficiency",
+        "Spend Management",
+        "Compute Consolidation"
+      ]
+    },
+    {
+      "id": "pat-retry",
+      "title": "Retry",
+      "level": 2,
+      "domain": "Reliability",
+      "summary": "Enables applications to handle anticipated temporary failures by retrying failed operations against remote services or resources.",
+      "description": "The Retry pattern automatically re-invokes failed network or resource operations when a distributed workload encounters transient connectivity glitches or momentary unavailability. It is used to compensate for the fallacy that the network is reliable. However, continuing to retry when a remote fault persists rather than being temporary wastes resources and exacerbates service degradation.",
+      "tags": [],
+      "aliases": [
+        "Transient Fault Retry",
+        "Automatic Retry"
+      ]
+    },
+    {
+      "id": "pat-circuit-breaker",
+      "title": "Circuit Breaker",
+      "level": 2,
+      "domain": "Reliability",
+      "summary": "Handles faults that take a variable amount of time to fix when an application connects to a remote service or resource.",
+      "description": "Circuit Breaker monitors calls to a remote dependency and trips to block further requests when failures persist beyond transient thresholds, allowing the remote service time to recover. It is paired with the Retry pattern so applications handle temporary glitches but stop retrying persistent faults. This prevents cascading thread exhaustion and prolonged latency spikes when an external service is down.",
+      "tags": [],
+      "aliases": [
+        "Fault Circuit Breaker",
+        "Fail-Fast Breaker"
+      ]
+    },
+    {
+      "id": "pat-queue-based-load-leveling",
+      "title": "Queue-Based Load Leveling",
+      "level": 2,
+      "domain": "Performance Efficiency",
+      "summary": "Uses a queue as a buffer between a task and a service to smooth intermittent heavy loads.",
+      "description": "Queue-Based Load Leveling places an asynchronous message queue between producers generating intermittent traffic bursts and backend services processing those tasks at a steady rate. It is used when a service fails or becomes overwhelmed under sudden load spikes. While it protects backend services from traffic surges, high burst volumes can create queue backlogs if consumer throughput is insufficient.",
+      "tags": [],
+      "aliases": [
+        "Load Leveling Queue",
+        "Async Queue Buffering"
+      ]
+    },
+    {
+      "id": "pat-competing-consumers",
+      "title": "Competing Consumers",
+      "level": 2,
+      "domain": "Performance Efficiency",
+      "summary": "Enables multiple concurrent consumers to process messages received on the same messaging channel.",
+      "description": "Competing Consumers scales message processing horizontally by allowing multiple worker instances to pull and process tasks concurrently from a shared queue. It is commonly combined with Queue-Based Load Leveling to buffer intermittent load and scale out processing throughput. Because multiple consumers process messages concurrently, duplicate deliveries or out-of-order execution can occur without idempotency safeguards.",
+      "tags": [],
+      "aliases": [
+        "Parallel Message Consumers",
+        "Worker Pool Consumers"
+      ]
+    },
+    {
+      "id": "pat-idempotent-consumer",
+      "title": "Idempotent Consumer",
+      "level": 2,
+      "domain": "Reliability",
+      "summary": "Handles duplicate message delivery so that processing a message multiple times has the same effect as processing it once.",
+      "description": "Idempotent Consumer ensures that repeated execution of the same message produces identical state outcomes without unintended side effects. It is used in asynchronous messaging architectures—such as Competing Consumers or Retry workflows—where network retries or broker redeliveries send duplicate messages. Without idempotency, duplicate messages cause corrupted state, double charges, or inconsistent records.",
+      "tags": [],
+      "aliases": [
+        "Duplicate Message Handler",
+        "Idempotent Receiver"
+      ]
+    },
+    {
+      "id": "pat-saga",
+      "title": "Saga",
+      "level": 2,
+      "domain": "Reliability",
+      "summary": "Manages data consistency across microservices in distributed transaction scenarios.",
+      "description": "The Saga pattern coordinates a sequence of local transactions across multiple distributed microservices where traditional ACID locking is impractical. It is used to maintain eventual data consistency across independent service boundaries. When a multi-step distributed operation fails partway through, a Saga relies on compensating actions to roll back previously completed steps.",
+      "tags": [],
+      "aliases": [
+        "Distributed Saga",
+        "Long-Running Transaction"
+      ]
+    },
+    {
+      "id": "pat-compensating-transaction",
+      "title": "Compensating Transaction",
+      "level": 2,
+      "domain": "Reliability",
+      "summary": "Undoes the work performed by a sequence of steps that collectively form an eventually consistent operation.",
+      "description": "Compensating Transaction executes explicit reversal operations to semantically undo earlier committed steps when a distributed workflow fails mid-execution. It serves as the foundational recovery mechanism for the Saga pattern across microservices. Designing compensations requires careful handling of concurrent changes because intermediate states may become visible before rollback completes.",
+      "tags": [],
+      "aliases": [
+        "Semantic Undo",
+        "Rollback Compensation"
+      ]
+    },
+    {
+      "id": "pat-gateway-routing",
+      "title": "Gateway Routing",
+      "level": 2,
+      "domain": "Operational Excellence",
+      "summary": "Routes requests to multiple backend services by using a single unified endpoint.",
+      "description": "Gateway Routing exposes a single ingress endpoint that inspects incoming requests and dispatches them to appropriate internal microservices. It simplifies client integration and hides internal topology changes from external consumers. Layering multiple capabilities onto a single gateway requires careful governance to avoid turning the gateway into a performance bottleneck or single point of failure.",
+      "tags": [],
+      "aliases": [
+        "API Gateway Routing",
+        "Single-Endpoint Routing"
+      ]
+    },
+    {
+      "id": "pat-gateway-aggregation",
+      "title": "Gateway Aggregation",
+      "level": 2,
+      "domain": "Performance Efficiency",
+      "summary": "Uses a gateway to aggregate multiple individual requests into a single request.",
+      "description": "Gateway Aggregation receives a single client call, fans out multiple internal requests to backend services, and combines the responses into one payload. It reduces chattiness and network latency between clients and distributed backends, especially over high-latency networks. Overloading the gateway with heavy aggregation logic can introduce latency bottlenecks if backend dependencies respond slowly.",
+      "tags": [],
+      "aliases": [
+        "Request Aggregation Gateway",
+        "API Aggregator"
+      ]
+    },
+    {
+      "id": "pat-gateway-offloading",
+      "title": "Gateway Offloading",
+      "level": 2,
+      "domain": "Security",
+      "summary": "Offloads shared or specialized service functionality to a gateway proxy.",
+      "description": "Gateway Offloading centralizes cross-cutting concerns—such as SSL termination, authentication, rate limiting, or logging—at a reverse proxy or gateway layer rather than duplicating them inside every microservice. It is often layered with Gateway Routing and Gateway Aggregation behind a single gateway endpoint. Concentrating shared logic at the edge improves consistency and cost efficiency, though misconfiguration can affect all downstream services.",
+      "tags": [],
+      "aliases": [
+        "Proxy Offloading",
+        "Shared Gateway Capabilities"
+      ]
+    },
+    {
+      "id": "pat-gatekeeper",
+      "title": "Gatekeeper",
+      "level": 2,
+      "domain": "Security",
+      "summary": "Protects applications and services by using a dedicated host instance to validate and sanitize requests before forwarding them to private back ends.",
+      "description": "Gatekeeper places a hardened, restricted-privilege front-facing host in front of private internal services to inspect, validate, and sanitize incoming traffic. It is used when untrusted external clients interact with sensitive backend resources, addressing the fallacy that the network is secure. By separating public request validation from privileged internal execution, it reduces the blast radius of edge compromises.",
+      "tags": [],
+      "aliases": [
+        "Security Gatekeeper",
+        "Validation Proxy"
+      ]
+    },
+    {
+      "id": "pat-bulkhead",
+      "title": "Bulkhead",
+      "level": 2,
+      "domain": "Reliability",
+      "summary": "Isolates elements of an application into separate pools so that if one fails, the others continue to function.",
+      "description": "The Bulkhead pattern partitions compute, connection, or thread pools across different services or consumers so a spike or failure in one partition cannot exhaust shared resources. It is used to prevent cascading failures when one downstream dependency slows down or fails under load. The trade-off is slightly reduced overall resource utilization efficiency in exchange for strict fault containment.",
+      "tags": [],
+      "aliases": [
+        "Resource Pool Isolation",
+        "Fault Isolation Bulkhead"
+      ]
+    },
+    {
+      "id": "pat-cache-aside",
+      "title": "Cache-Aside",
+      "level": 2,
+      "domain": "Performance Efficiency",
+      "summary": "Loads data on demand into a cache from a primary data store.",
+      "description": "Cache-Aside checks a fast in-memory cache before querying the backing database; on a cache miss, the application fetches data from the store and populates the cache for subsequent reads. It is used when a data store cannot keep up with heavy read query volumes. Primary trade-offs include potential cache staleness when underlying data updates and latency spikes during cold-cache misses.",
+      "tags": [],
+      "aliases": [
+        "Lazy Loading Cache",
+        "On-Demand Caching"
+      ]
+    },
+    {
+      "id": "pat-cqrs",
+      "title": "CQRS",
+      "level": 2,
+      "domain": "Performance Efficiency",
+      "summary": "Separates operations that read data from those that update data by using distinct interfaces.",
+      "description": "CQRS splits read models (queries) from write models (commands) so each side can be scaled, optimized, and structured independently. It is used in complex domains where high read throughput and transactional write integrity conflict on a single schema. Separating read and write stores introduces eventual consistency between updates and read views, often pairing with Event Sourcing or Materialized View.",
+      "tags": [],
+      "aliases": [
+        "Command and Query Responsibility Segregation",
+        "Read/Write Separation"
+      ]
+    },
+    {
+      "id": "pat-event-sourcing",
+      "title": "Event Sourcing",
+      "level": 2,
+      "domain": "Reliability",
+      "summary": "Uses an append-only store to record a full series of events that describe actions taken on data in a domain.",
+      "description": "Event Sourcing persists every state mutation as an immutable, sequential event in an append-only log rather than overwriting current state in place. It provides a complete audit trail, enables temporal replay, and integrates naturally with CQRS write sides. Querying current state directly from raw event streams is inefficient, creating a trade-off that requires Materialized Views for fast reads.",
+      "tags": [],
+      "aliases": [
+        "Append-Only Event Log",
+        "Event Store Pattern"
+      ]
+    },
+    {
+      "id": "pat-materialized-view",
+      "title": "Materialized View",
+      "level": 2,
+      "domain": "Performance Efficiency",
+      "summary": "Generates prepopulated views over data in one or more data stores when source data is poorly formatted for required query operations.",
+      "description": "Materialized View precomputes and stores denormalized, query-optimized projections derived from one or more underlying data sources or event logs. It is used when source schemas—such as normalized tables or Event Sourcing append-only logs—cannot serve complex read queries efficiently. The trade-off is eventual consistency and additional storage overhead to keep views synchronized with source mutations.",
+      "tags": [],
+      "aliases": [
+        "Prepopulated Read View",
+        "Denormalized Projection"
+      ]
+    },
+    {
+      "id": "pat-claim-check",
+      "title": "Claim Check",
+      "level": 2,
+      "domain": "Performance Efficiency",
+      "summary": "Splits a large message into a lightweight claim check token and an external payload to avoid overwhelming a message bus.",
+      "description": "Claim Check stores large message payloads in an external data store and sends only a small reference token over the messaging channel so consumers can retrieve the payload on demand. It addresses the distributed computing fallacy that bandwidth is infinite and prevents large messages from degrading message bus throughput. This introduces an extra storage lookup and requires lifecycle management to clean up stored payloads.",
+      "tags": [],
+      "aliases": [
+        "Payload Offloading",
+        "Message Reference Token"
+      ]
+    },
+    {
+      "id": "pat-strangler-fig",
+      "title": "Strangler Fig",
+      "level": 2,
+      "domain": "Operational Excellence",
+      "summary": "Incrementally migrates a legacy system by gradually replacing pieces of functionality with new applications and services.",
+      "description": "Strangler Fig places an intercepting routing layer in front of a legacy system and incrementally redirects specific features to newly built services until the legacy system can be retired. It reduces the risk of big-bang rewrites while maintaining continuous operation. During migration, teams must manage coexistence complexity, often pairing with Anti-Corruption Layer to isolate modern models from legacy schemas.",
+      "tags": [],
+      "aliases": [
+        "Incremental Legacy Migration",
+        "Strangler Pattern"
+      ]
+    },
+    {
+      "id": "pat-anti-corruption-layer",
+      "title": "Anti-Corruption Layer",
+      "level": 2,
+      "domain": "Operational Excellence",
+      "summary": "Implements a facade or adapter layer between a modern application and a legacy system.",
+      "description": "Anti-Corruption Layer translates data models, protocols, and semantics between a modern bounded context and a legacy or external dependency that cannot be trusted or modified. It prevents legacy schema compromises from polluting new service designs, particularly during Strangler Fig migrations. Introducing an adapter layer adds operational maintenance and slight translation latency.",
+      "tags": [],
+      "aliases": [
+        "ACL",
+        "Legacy Translation Adapter"
+      ]
+    },
+    {
+      "id": "pat-throttling",
+      "title": "Throttling",
+      "level": 2,
+      "domain": "Security",
+      "summary": "Controls the consumption of resources from applications, tenants, or services to maintain system stability and SLAs.",
+      "description": "Throttling enforces usage quotas and caps resource consumption per tenant, application, or service when demand approaches system capacity limits. It protects multi-tenant workloads from noisy neighbors and malicious traffic surges. When limits are exceeded, callers receive throttling errors, requiring clients to implement Retry or Rate Limiting strategies.",
+      "tags": [],
+      "aliases": [
+        "Resource Consumption Control",
+        "Traffic Shaping"
+      ]
+    },
+    {
+      "id": "pat-rate-limiting",
+      "title": "Rate Limiting",
+      "level": 2,
+      "domain": "Reliability",
+      "summary": "Avoids or minimizes throttling errors by controlling the rate at which resources are consumed.",
+      "description": "Rate Limiting regulates the frequency of outgoing or incoming requests over defined time windows so workloads stay within downstream service quotas and avoid throttling rejections. It is used to smooth request pacing and protect shared APIs from burst overload. Excessive rate restrictions can increase end-to-end latency or delay non-critical requests under sustained traffic.",
+      "tags": [],
+      "aliases": [
+        "Request Rate Control",
+        "API Rate Limiter"
+      ]
+    },
+    {
+      "id": "pat-choreography",
+      "title": "Choreography",
+      "level": 2,
+      "domain": "Operational Excellence",
+      "summary": "Lets individual services decide when and how a business operation is processed instead of depending on a central orchestrator.",
+      "description": "Choreography coordinates distributed workflows by having each service publish and react to domain events independently without a central controller. It eliminates single-point orchestrator bottlenecks and improves service autonomy. As workflows grow complex, tracking end-to-end business state and debugging failures becomes harder without strong observability.",
+      "tags": [],
+      "aliases": [
+        "Decentralized Event Choreography",
+        "Event-Driven Coordination"
+      ]
+    },
+    {
+      "id": "pat-scheduler-agent-supervisor",
+      "title": "Scheduler Agent Supervisor",
+      "level": 2,
+      "domain": "Reliability",
+      "summary": "Coordinates a set of actions across distributed services and resources while monitoring and recovering from step failures.",
+      "description": "Scheduler Agent Supervisor orchestrates multi-step distributed tasks using a scheduler to dispatch work, agents to execute remote steps, and a supervisor to detect stalls and trigger retries or compensating recovery. It provides a foundational coordination model for distributed workflows and autonomous multi-agent systems. Unlike Choreography, it centralizes workflow state tracking at the cost of managing supervisor availability.",
+      "tags": [],
+      "aliases": [
+        "SAS Pattern",
+        "Supervised Distributed Workflow"
+      ]
+    },
+    {
+      "id": "pat-valet-key",
+      "title": "Valet Key",
+      "level": 2,
+      "domain": "Security",
+      "summary": "Uses a token or key to provide clients with restricted, direct access to a specific resource or service.",
+      "description": "Valet Key issues time-limited, permission-scoped tokens (such as SAS tokens) that let clients upload or download directly from cloud storage without routing heavy data streams through the application server. It improves performance efficiency and reduces compute costs while maintaining fine-grained access control. Tokens must be tightly scoped and short-lived because leaked keys grant direct resource access until expiration.",
+      "tags": [],
+      "aliases": [
+        "Scoped Access Token",
+        "Direct Restricted Access"
+      ]
+    },
+    {
+      "id": "cmp-append-only-store",
+      "title": "Append-Only Event Store",
+      "level": 3,
+      "domain": "Reliability",
+      "summary": "An immutable, chronological storage mechanism that records every domain action as an appended event rather than updating records in place.",
+      "description": "The Append-Only Event Store serves as the core persistence mechanism for Event Sourcing, guaranteeing that historical state transitions are preserved in exact sequence. By avoiding in-place updates, it eliminates write-lock contention and provides a deterministic log for auditing and state reconstruction. However, reading current entity state directly requires replaying event sequences unless paired with prepopulated query projections.",
+      "tags": [],
+      "aliases": [
+        "Immutable Event Log",
+        "Event Store"
+      ]
+    },
+    {
+      "id": "cmp-message-queue-buffer",
+      "title": "Asynchronous Message Queue Buffer",
+      "level": 3,
+      "domain": "Performance Efficiency",
+      "summary": "An intermediary messaging channel that decouples task producers from service consumers to absorb traffic spikes.",
+      "description": "The Asynchronous Message Queue Buffer underpins Queue-Based Load Leveling and Competing Consumers by storing incoming work items until worker instances have capacity to process them. It isolates backend services from sudden producer bursts and supports horizontal consumer scaling. Because message brokers may redeliver unacknowledged messages, consumers must handle duplicate deliveries safely.",
+      "tags": [],
+      "aliases": [
+        "Message Broker Buffer",
+        "Decoupling Queue"
+      ]
+    },
+    {
+      "id": "cmp-dedicated-validation-host",
+      "title": "Dedicated Validation and Sanitization Host",
+      "level": 3,
+      "domain": "Security",
+      "summary": "A restricted-privilege front-end host instance that inspects and sanitizes untrusted external requests before forwarding them to internal services.",
+      "description": "The Dedicated Validation and Sanitization Host is the core security boundary component of the Gatekeeper pattern. Operating with minimal privileges and no direct access to sensitive data stores, it filters malformed or malicious inputs before they reach private backends. If compromised, the isolated host limits attacker reach into the internal network.",
+      "tags": [],
+      "aliases": [
+        "Hardened Edge Proxy",
+        "Request Sanitizer"
+      ]
+    },
+    {
+      "id": "cmp-isolated-resource-pools",
+      "title": "Isolated Resource Pools",
+      "level": 3,
+      "domain": "Reliability",
+      "summary": "Dedicated, segregated allocations of compute, connection, or thread resources assigned per service or workload partition.",
+      "description": "Isolated Resource Pools implement the Bulkhead pattern by preventing any single failing dependency or high-volume consumer from consuming all available threads or connections. When one pool saturates due to downstream latency, neighboring pools retain full capacity to serve healthy traffic. This isolation trades peak pooling efficiency for guaranteed fault containment.",
+      "tags": [],
+      "aliases": [
+        "Partitioned Thread/Connection Pools",
+        "Compartmentalized Pools"
+      ]
+    },
+    {
+      "id": "cmp-external-payload-store",
+      "title": "External Payload Store with Claim Token",
+      "level": 3,
+      "domain": "Performance Efficiency",
+      "summary": "A mechanism that persists large payloads in external storage and passes a lightweight reference key across the message bus.",
+      "description": "The External Payload Store with Claim Token powers the Claim Check pattern by separating heavy data blobs from lightweight routing metadata. Producers write the payload to storage, obtain a lookup key, and send only the key through the messaging channel for consumers to dereference. This keeps message brokers fast while requiring garbage collection of expired payloads.",
+      "tags": [],
+      "aliases": [
+        "Blob Claim Reference",
+        "Out-of-Band Payload Storage"
+      ]
+    },
+    {
+      "id": "trd-persistent-fault-amplification",
+      "title": "Persistent Fault Amplification",
+      "level": 4,
+      "domain": "Reliability",
+      "summary": "Continuous retries against a non-transient, persistent failure exhaust caller resources and prevent a degraded remote service from recovering.",
+      "description": "When an application applies the Retry pattern against a remote service experiencing an extended outage rather than a brief transient glitch, repeated attempts consume threads, sockets, and bandwidth. This amplifies load on the struggling target and causes cascading timeouts across upstream callers. Pairing Retry with Circuit Breaker stops futile calls once a persistent fault threshold is reached.",
+      "tags": [],
+      "aliases": [
+        "Retry Storm",
+        "Cascading Retry Exhaustion"
+      ]
+    },
+    {
+      "id": "trd-duplicate-message-processing",
+      "title": "Duplicate Message Execution",
+      "level": 4,
+      "domain": "Reliability",
+      "summary": "Concurrent message processing and network retries can deliver the same message multiple times, risking inconsistent state if operations are not idempotent.",
+      "description": "In distributed messaging architectures using Competing Consumers or Retry mechanisms, visibility timeouts or transient acknowledgments frequently result in the same message being delivered more than once. Without safeguards, executing a message twice corrupts balances, creates duplicate records, or triggers repeated external side effects. Implementing Idempotent Consumer neutralizes duplicate deliveries.",
+      "tags": [],
+      "aliases": [
+        "At-Least-Once Redelivery Side Effects",
+        "Duplicate Processing"
+      ]
+    },
+    {
+      "id": "trd-eventual-consistency-lag",
+      "title": "Eventual Consistency and Query Read Lag",
+      "level": 4,
+      "domain": "Performance Efficiency",
+      "summary": "Separating write logs from read models or caching data on demand introduces temporary staleness between data updates and subsequent reads.",
+      "description": "Patterns such as CQRS, Event Sourcing, and Cache-Aside decouple write mutations from read paths to boost scalability and auditability, creating a window where read queries may observe stale data or suffer slow event-replay queries. Systems must tolerate asynchronous synchronization delays between command execution and view updates. Precomputing query-optimized projections via Materialized View mitigates slow read reconstruction.",
+      "tags": [],
+      "aliases": [
+        "Stale Read Projections",
+        "Write-to-Read Propagation Delay"
+      ]
+    },
+    {
+      "id": "trd-partial-distributed-failure",
+      "title": "Partial Distributed Transaction Failure",
+      "level": 4,
+      "domain": "Reliability",
+      "summary": "When a multi-step distributed workflow fails midway across independent services, earlier committed steps remain persisted without atomic rollback.",
+      "description": "Because distributed microservices lack global ACID locks, a failure partway through a Saga or multi-service workflow leaves preceding local transactions committed while downstream steps fail. Leaving partial state unaddressed causes cross-service data inconsistency. Executing a Compensating Transaction semantically undoes the completed steps to restore consistency.",
+      "tags": [],
+      "aliases": [
+        "Incomplete Multi-Service Workflow",
+        "Mid-Transaction Rollback Gap"
+      ]
+    },
+    {
+      "id": "trd-legacy-schema-coupling",
+      "title": "Legacy Schema and Protocol Coupling",
+      "level": 4,
+      "domain": "Operational Excellence",
+      "summary": "Gradually replacing a legacy system exposes modern services to outdated data models, protocols, and semantics during the transition period.",
+      "description": "During an incremental Strangler Fig migration, new microservices must coexist and exchange data with legacy components that rely on rigid or obsolete schemas. Direct integration forces modern services to adopt legacy constraints, degrading maintainability and agility. Placing an Anti-Corruption Layer between modern and legacy boundaries isolates new architectures from legacy semantics.",
+      "tags": [],
+      "aliases": [
+        "Legacy Model Pollution",
+        "Coexistence Friction"
+      ]
+    },
+    {
+      "id": "trd-throttling-rejection-errors",
+      "title": "Throttling Rejection Errors",
+      "level": 4,
+      "domain": "Reliability",
+      "summary": "Enforcing strict resource consumption quotas protects backend stability but causes excess caller requests to fail with throttling errors.",
+      "description": "When a service or multi-tenant platform enforces Throttling to protect capacity against bursts, clients exceeding their allocated quota receive immediate rejection errors. Uncontrolled request bursts trigger repeated rejections and degraded user experience. Applying Rate Limiting on callers smooths request pacing to stay within quotas and minimize throttling errors.",
+      "tags": [],
+      "aliases": [
+        "Quota Exceeded Errors",
+        "Capacity Rejection"
+      ]
+    },
+    {
+      "id": "dom-cloud-application-architecture",
+      "title": "Cloud Application Architecture Styles",
+      "level": 1,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "A family of cloud application architectures sharing specific structural characteristics, element sets, and dependency constraints.",
+      "description": "An architecture style defines the shape of a cloud application by specifying allowed elements and relationships between them. Selecting a style depends on domain complexity, nonfunctional requirements, update frequency, and budget constraints rather than specific technologies alone. Each style enforces trade-offs that balance release agility, scalability, fault isolation, and operational manageability.",
+      "tags": [],
+      "aliases": [
+        "Architecture Styles",
+        "Azure Architecture Styles",
+        "Application Architecture Fundamentals"
+      ]
+    },
+    {
+      "id": "pat-n-tier",
+      "title": "N-tier Architecture",
+      "level": 2,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "A traditional enterprise architecture dividing an application into horizontal logical layers and physical tiers.",
+      "description": "N-tier architecture organizes an application into distinct layers such as presentation, business logic, and data access, where each layer only calls into layers beneath it. It is best suited for traditional business domains with low update frequencies, mixed on-premises and cloud environments, and lift-and-shift Azure migrations. Its horizontal layering restricts release agility because changes often ripple across multiple parts of the application.",
+      "tags": [],
+      "aliases": [
+        "N-tier",
+        "Layered Architecture",
+        "Multi-tier Architecture"
+      ]
+    },
+    {
+      "id": "pat-web-queue-worker",
+      "title": "Web-Queue-Worker Architecture",
+      "level": 2,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "An architecture separating a web front end from a back-end worker via an asynchronous message queue.",
+      "description": "In Web-Queue-Worker, the web front end handles HTTP requests and user interactions while a back-end worker executes long-running workflows, batch jobs, or resource-intensive processing. It fits relatively simple domains with resource-intensive tasks and deploys easily using managed services like App Service and Azure Functions. While front end and worker scale independently, both components risk growing into large monoliths without careful design.",
+      "tags": [],
+      "aliases": [
+        "Web-Queue-Worker",
+        "WQW",
+        "Queue-Centric Architecture"
+      ]
+    },
+    {
+      "id": "pat-microservices",
+      "title": "Microservices Architecture",
+      "level": 2,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "An architecture decomposing an application into small, autonomous, vertically partitioned services with private data stores.",
+      "description": "Microservices decompose complex domains into single-responsibility services that own private data and communicate through well-defined APIs or messaging. It is ideal for complicated domains requiring frequent updates, independent deployments, fault isolation, and high release velocity. However, it introduces substantial complexity in distributed system management, service discovery, data consistency, and interservice communication overhead. Microservices divide system responsibilities into specialized, independent services that communicate through APIs, similar to specialized chefs in a restaurant. Services such as authentication, payments, and search can scale and deploy features independently, as seen in platforms like Netflix and Uber. While microservices introduce architectural complexity, they scale better over the long run than a single monolith. Careful coordination across services and monitoring of requests are important as service counts grow.",
+      "tags": [],
+      "aliases": [
+        "Microservices",
+        "Microservice Architecture",
+        "Service-Oriented Microservices",
+        "Distributed Services",
+        "Independent Services"
+      ]
+    },
+    {
+      "id": "pat-event-driven",
+      "title": "Event-driven Architecture",
+      "level": 2,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "A decoupled architecture where event producers emit event streams and event consumers react in near real time.",
+      "description": "Event-driven architecture uses a publish-subscribe model in which producers publish events to channels or brokers without direct knowledge of consumers. It excels in real-time, low-latency workloads such as IoT solutions, financial trading systems, and high-volume streaming data pipelines. While offering strong scalability and fault isolation, it introduces challenges in event ordering, guaranteed delivery, and eventual consistency.",
+      "tags": [],
+      "aliases": [
+        "EDA",
+        "Event-driven",
+        "Pub-Sub Architecture"
+      ]
+    },
+    {
+      "id": "pat-big-data",
+      "title": "Big Data Architecture",
+      "level": 2,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "An architecture built to ingest, store, process, and analyze datasets too large or complex for traditional databases.",
+      "description": "Big data architectures divide massive datasets into smaller chunks for parallel processing across data lakes, batch pipelines, real-time stream processors, and analytical data stores. Organizations use it to extract historical or real-time insights from IoT streams and run predictive analytics with machine learning. Modern cloud implementations rely on managed platforms like Microsoft Fabric to simplify orchestration and maintenance.",
+      "tags": [],
+      "aliases": [
+        "Big Data",
+        "Batch and Stream Analytics Architecture"
+      ]
+    },
+    {
+      "id": "pat-big-compute",
+      "title": "Big Compute Architecture",
+      "level": 2,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "An architecture executing computationally intensive workloads across hundreds or thousands of parallel compute cores.",
+      "description": "Big compute splits large workloads into discrete tasks executed simultaneously across many cores, supporting both independent parallel tasks and tightly coupled tasks requiring high-speed communication. It is essential for simulations, financial risk modeling, scientific computing, engineering stress analysis, and 3D rendering. Azure supports on-demand bursting to thousands of cores via Azure Batch and HPC Pack.",
+      "tags": [],
+      "aliases": [
+        "Big Compute",
+        "High-Performance Computing",
+        "HPC"
+      ]
+    },
+    {
+      "id": "cmp-horizontal-layered-tiers",
+      "title": "Horizontal Logical Layers and Physical Tiers",
+      "level": 3,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "A structural division separating presentation, business logic, and data access into downward-calling tiers.",
+      "description": "Horizontal layering enforces strict downward dependency rules so higher layers only invoke layers directly beneath them, often separated across physical subnets with an overlapping cache before the data tier. This mechanism preserves clear separation of concerns and eases migration of legacy on-premises enterprise applications. Its main trade-off is tight vertical coupling across layers, slowing down frequent feature updates.",
+      "tags": [],
+      "aliases": [
+        "Presentation-Business-Data Layers",
+        "Subnet-Divided Tiers",
+        "Layered Dependencies"
+      ]
+    },
+    {
+      "id": "cmp-asynchronous-message-queue",
+      "title": "Asynchronous Message Queue",
+      "level": 3,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "An intermediary queue decoupling front-end request handlers from back-end workers via asynchronous messages.",
+      "description": "An asynchronous message queue buffers work items submitted by a web front end so back-end workers can process them independently and retry failed deliveries. It enables independent scaling of web and worker tiers and improves reliability during traffic spikes or transient faults. However, asynchronous messaging introduces eventual consistency and the risk of duplicate message delivery.",
+      "tags": [],
+      "aliases": [
+        "Message Queue",
+        "Async Messaging"
+      ]
+    },
+    {
+      "id": "cmp-bounded-context-private-data",
+      "title": "Bounded Context and Private Data Ownership",
+      "level": 3,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "A microservice constraint requiring each autonomous service to own private data storage within a single business capability.",
+      "description": "Each microservice encapsulates a single business responsibility within a bounded context and keeps its data private rather than sharing databases with other services. This isolation allows teams to deploy updates independently, contain failures, and adopt specialized technologies per service. The primary trade-off is distributed data consistency complexity across service boundaries.",
+      "tags": [],
+      "aliases": [
+        "Private Data Storage",
+        "Bounded Context",
+        "Database-per-Service"
+      ]
+    },
+    {
+      "id": "cmp-observability-mom-orchestration",
+      "title": "Observability, Message-Oriented Middleware, and Orchestration",
+      "level": 3,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "Supporting infrastructure providing centralized logging, distributed tracing, publish-subscribe middleware, and autoscaling orchestration.",
+      "description": "Microservices rely on observability stacks (centralized logging, distributed tracing, metrics), message-oriented middleware for publish-subscribe events, and management orchestration for autoscaling, service registry, and resiliency alongside DevOps pipelines. This infrastructure enables autonomous services to discover each other and remain resilient at scale. Its operational complexity requires mature DevOps capabilities.",
+      "tags": [],
+      "aliases": [
+        "MOM and Service Registry",
+        "Centralized Logging and Tracing",
+        "Microservices Management Infrastructure"
+      ]
+    },
+    {
+      "id": "cmp-pubsub-event-ingestion",
+      "title": "Publish-Subscribe Event Ingestion and Brokers",
+      "level": 3,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "An event routing mechanism where producers emit event streams into ingestion brokers that fan out to decoupled consumers.",
+      "description": "Event producers send continuous event streams to an event ingestion layer or broker, which distributes events to multiple independent event consumers without direct producer-consumer links. It supports both simple event processing and complex event pattern analysis at near real-time speeds. Trade-offs include managing event ordering, guaranteed delivery, and eventual consistency.",
+      "tags": [],
+      "aliases": [
+        "Pub-Sub Model",
+        "Event Ingestion Broker",
+        "Event Channels"
+      ]
+    },
+    {
+      "id": "cmp-batch-and-stream-processing",
+      "title": "Batch and Stream Processing Pipelines",
+      "level": 3,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "Dual processing pipelines combining historical batch jobs and real-time stream ingestion feeding an analytical data store.",
+      "description": "Big data architectures ingest data into data storage and real-time message ingestion, processing historical data in batches and live data via stream processing before loading an analytical data store for reporting. Coordinated by an orchestration layer, this mechanism handles data volumes too large for traditional databases. It requires careful management of distributed storage and multi-stage data pipelines.",
+      "tags": [],
+      "aliases": [
+        "Data Lake and Analytical Store",
+        "Batch and Real-Time Stream Processing"
+      ]
+    },
+    {
+      "id": "cmp-parallel-and-coupled-task-execution",
+      "title": "Parallel and Tightly Coupled Multi-Core Task Execution",
+      "level": 3,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "Compute scheduling distributing either independent parallel tasks or high-speed interconnected tasks across thousands of cores.",
+      "description": "Big compute partitions workloads into discrete tasks processed simultaneously across clusters, supporting both embarrassingly parallel tasks with independent inputs/outputs and tightly coupled tasks communicating bidirectionally at high speed. Managed services like Azure Batch and HPC Pack burst capacity on demand to thousands of cores. It is specialized for heavy numerical simulation rather than general transactional applications.",
+      "tags": [],
+      "aliases": [
+        "Embarrassingly Parallel Tasks",
+        "Tightly Coupled Cluster Tasks",
+        "Multi-Core Job Scheduling"
+      ]
+    },
+    {
+      "id": "trd-low-release-agility",
+      "title": "Low Release Agility Across Layers",
+      "level": 4,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "Difficulty introducing frequent updates because changes affect multiple coupled layers or monolithic components.",
+      "description": "In horizontally layered N-tier systems, modifying a feature frequently requires coordinated updates across presentation, business logic, and data tiers, limiting release velocity. Similarly, Web-Queue-Worker front ends and workers can become large and monolithic without careful modular design. Teams requiring frequent independent updates mitigate this by decomposing into vertical microservices.",
+      "tags": [],
+      "aliases": [
+        "Cross-Layer Change Ripple",
+        "Monolithic Component Growth"
+      ]
+    },
+    {
+      "id": "trd-eventual-consistency-and-duplicates",
+      "title": "Eventual Consistency, Ordering, and Duplicate Messages",
+      "level": 4,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "Distributed state synchronization delays, out-of-order events, and duplicate messages caused by asynchronous decoupling.",
+      "description": "Using asynchronous message queues or publish-subscribe event brokers decouples components and allows message retries, which improves scalability and fault isolation. However, asynchronous delivery sacrifices immediate transactional consistency, introducing eventual consistency, duplicate messages, and event ordering challenges across distributed consumers. Applications must design idempotent consumers and handle delayed state convergence.",
+      "tags": [],
+      "aliases": [
+        "Eventual Consistency",
+        "Duplicate Message Delivery",
+        "Event Ordering Challenges"
+      ]
+    },
+    {
+      "id": "trd-distributed-complexity-and-latency",
+      "title": "Distributed Management Complexity and Interservice Latency",
+      "level": 4,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "Increased operational overhead, service discovery complexity, and network latency from decomposing systems into fine-grained services.",
+      "description": "Splitting an application into autonomous microservices increases interservice network communication, which can cause latency bottlenecks and network congestion. It also complicates service discovery, monitoring, distributed data consistency, and operational health management. Organizations without mature DevOps practices can mitigate unnecessary complexity by choosing simpler styles like Web-Queue-Worker or N-tier for simpler domains.",
+      "tags": [],
+      "aliases": [
+        "Interservice Communication Overhead",
+        "Distributed System Complexity",
+        "Operational Manageability Overhead"
+      ]
+    },
+    {
+      "id": "trd-big-ball-of-mud",
+      "title": "Big Ball of Mud Structural Breakdown",
+      "level": 4,
+      "domain": "Cloud Application Architecture Styles",
+      "summary": "Architectural degradation where unmanaged dependencies cause system structure to break down when complexity is underestimated.",
+      "description": "When an architecture style is too simplistic for a complex business domain, dependencies are not properly constrained and the system degrades into an unmaintainable big ball of mud. Conversely, chasing architectural purity without matching domain needs adds unnecessary overhead. Teams prevent structural breakdown by aligning architectural constraints with prioritized nonfunctional requirements and domain complexity.",
+      "tags": [],
+      "aliases": [
+        "Big Ball of Mud",
+        "Unmanaged Dependencies"
+      ]
+    },
+    {
+      "id": "dom-scalability-traffic",
+      "title": "Scalability and Traffic Management",
+      "level": 1,
+      "domain": "Scalability and Traffic Management",
+      "summary": "The foundational discipline of handling system growth and incoming request volume without bottlenecks or chaos. It encompasses scaling compute resources and distributing traffic across servers.",
+      "description": "Systems must handle growth from small initial usage to massive user demand while maintaining smooth operation. It involves deciding how to add capacity to handle more users and how to distribute incoming traffic across multiple servers. Without proper traffic management, even strong servers can crumble under stress. A core rule of thumb is to design with growth in mind from the start.",
+      "tags": [],
+      "aliases": [
+        "Scalability",
+        "Traffic Management",
+        "Growth Scaling",
+        "Load Distribution"
+      ]
+    },
+    {
+      "id": "dom-data-caching",
+      "title": "Data Storage and Caching",
+      "level": 1,
+      "domain": "Data Storage and Caching",
+      "summary": "The management of structured and unstructured data storage alongside fast retrieval layers. It pairs appropriate database selection with multi-tier caching to speed up access.",
+      "description": "Databases act as the central storage layer of systems, requiring choices matched to data structure and workload needs. Caching stores frequently accessed data or results closer to consumers to reduce load times by orders of magnitude. Combining suitable storage with caching prevents slow repeated lookups and supports high-performing applications. Selecting the wrong storage model for a workload creates mismatches similar to cooking soup with a frying pan.",
+      "tags": [],
+      "aliases": [
+        "Storage and Caching",
+        "Data Layer",
+        "Persistence and Cache",
+        "Data Management"
+      ]
+    },
+    {
+      "id": "dom-resilience-consistency",
+      "title": "Fault Tolerance and Distributed Consistency",
+      "level": 1,
+      "domain": "Fault Tolerance and Distributed Consistency",
+      "summary": "Designing distributed systems to survive hardware or network failures while navigating consistency and availability trade-offs. It focuses on assuming failure and preserving core functionality.",
+      "description": "Hardware drives fail, servers crash, and network cables get cut in real-world systems. Distributed systems must weigh consistency, availability, and partition tolerance because guaranteeing all three simultaneously is not possible under the CAP theorem. Resilient systems use duplication, replication, and graceful degradation so partial failures do not take down the whole experience. Assuming failure is essential to building systems that survive in the wild.",
+      "tags": [],
+      "aliases": [
+        "Resilience and Consistency",
+        "Distributed Reliability",
+        "Fault Tolerance and CAP",
+        "System Survival"
+      ]
+    },
+    {
+      "id": "dom-architecture-asynchrony",
+      "title": "Architecture and Asynchronous Processing",
+      "level": 1,
+      "domain": "Architecture and Asynchronous Processing",
+      "summary": "Structuring application codebases into independent services and decoupling workloads using queues and events. This enables independent scaling, faster feature deployment, and spike absorption.",
+      "description": "Large single codebases can become difficult to scale as applications grow, prompting decomposition into smaller services that communicate over APIs. Asynchronous queues let systems line up tasks instead of dropping requests during traffic spikes. Decoupling producers from consumers keeps user-facing flows responsive while background tasks run at their own pace. These architectural choices support long-term scaling and operational agility.",
+      "tags": [],
+      "aliases": [
+        "Service Architecture and Queues",
+        "Modular and Event Systems",
+        "System Decomposition",
+        "Async Workflows"
+      ]
+    },
+    {
+      "id": "dom-security-observability",
+      "title": "Security and Observability",
+      "level": 1,
+      "domain": "Security and Observability",
+      "summary": "Protecting users and data through identity, permissions, and encryption while monitoring system health through telemetry. Together they keep systems secure and allow rapid diagnosis of issues.",
+      "description": "Security must be built into system design rather than treated as an afterthought, covering who users are, what they can do, and how data is protected in transit and at rest. Monitoring and observability track system behavior so teams detect problems before users report them. Metrics, logs, and tracing give visibility into performance and request paths. Measuring system state is a prerequisite for fixing issues effectively.",
+      "tags": [],
+      "aliases": [
+        "Security and Monitoring",
+        "System Protection and Telemetry",
+        "Trust and Visibility",
+        "Runtime Operations"
+      ]
+    },
+    {
+      "id": "pat-vertical-scaling",
+      "title": "Vertical Scaling",
+      "level": 2,
+      "domain": "Scalability and Traffic Management",
+      "summary": "Increasing the capacity of a single existing server by adding more CPU, memory, or power. It expands one machine rather than adding more server instances.",
+      "description": "Vertical scaling adds more CPU, memory, or power to a single server to handle greater demand. It is analogous to getting a bigger juicer for a single stand rather than opening more locations. While it increases single-server capacity, modern high-scale systems rely less on it alone because horizontal scaling is cheaper and more fault-tolerant. Teams still evaluate it alongside horizontal scaling when planning for growth.",
+      "tags": [],
+      "aliases": [
+        "Scale Up",
+        "Vertical Scale-Up",
+        "Single-Node Scaling",
+        "Hardware Upgrade"
+      ]
+    },
+    {
+      "id": "pat-horizontal-scaling",
+      "title": "Horizontal Scaling",
+      "level": 2,
+      "domain": "Scalability and Traffic Management",
+      "summary": "Adding more servers to share incoming load and handle user growth across multiple machines. Modern large-scale systems lean heavily on it for cost efficiency and fault tolerance.",
+      "description": "Horizontal scaling adds more servers so multiple machines share the workload as user demand grows. Systems such as Twitter and Amazon rely heavily on horizontal scaling because it is more cost-effective and fault-tolerant than relying on a single server. It pairs naturally with traffic distribution to prevent bottlenecks across instances. Designing with growth in mind makes scaling out smoother as traffic rises.",
+      "tags": [],
+      "aliases": [
+        "Scale Out",
+        "Horizontal Scale-Out",
+        "Multi-Server Scaling",
+        "Adding Nodes"
+      ]
+    },
+    {
+      "id": "pat-load-balancing",
+      "title": "Load Balancing",
+      "level": 2,
+      "domain": "Scalability and Traffic Management",
+      "summary": "Distributing incoming requests across multiple servers to prevent bottlenecks and keep traffic smooth. Without it, even strong servers can become overwhelmed under heavy load.",
+      "description": "Load balancing acts like a traffic cop that spreads requests across multiple backend servers instead of letting all cars funnel into one booth. It supports strategies such as round robin, least connections, and geo-routing to direct traffic effectively. By preventing single-server bottlenecks, it keeps system responsiveness steady during high traffic. It is essential whenever scaling out across multiple servers.",
+      "tags": [],
+      "aliases": [
+        "Traffic Distribution",
+        "Request Balancing",
+        "LB",
+        "Traffic Routing"
+      ]
+    },
+    {
+      "id": "pat-caching",
+      "title": "Caching",
+      "level": 2,
+      "domain": "Data Storage and Caching",
+      "summary": "Storing frequently accessed data or results in faster or closer layers to speed up responses. Smart caching can reduce load times by orders of magnitude.",
+      "description": "Caching keeps frequently needed data or query results readily accessible so the system does not repeat slow work every time. It operates across browser caches, in-memory database caches, and global CDNs depending on what is being stored. It dramatically lowers latency and reduces strain on backend storage. However, cached layers require care when underlying data changes or traffic spikes.",
+      "tags": [],
+      "aliases": [
+        "Data Caching",
+        "Result Caching",
+        "Fast Read Cache",
+        "In-Memory Cache"
+      ]
+    },
+    {
+      "id": "pat-sql-database",
+      "title": "SQL Database Design",
+      "level": 2,
+      "domain": "Data Storage and Caching",
+      "summary": "Using structured, relational databases suited for reliable and transactional workloads. It is well-suited to domains like banking where structured reliability matters.",
+      "description": "SQL databases provide structured, reliable, and transactional data storage. They fit workloads that depend on relational structure and transactional integrity, such as banking systems or tracking likes and follows. Choosing a relational database aligns data modeling with structured consistency requirements. Using it when unstructured flexibility is needed can create friction, so matching the database to the data is critical.",
+      "tags": [],
+      "aliases": [
+        "Relational Database",
+        "SQL",
+        "RDBMS",
+        "Relational Storage"
+      ]
+    },
+    {
+      "id": "pat-nosql-database",
+      "title": "NoSQL Database Design",
+      "level": 2,
+      "domain": "Data Storage and Caching",
+      "summary": "Using flexible, non-relational databases designed for schema-less data and high scalability. They fit workloads such as social media feeds, logs, and media storage.",
+      "description": "NoSQL databases offer flexible, schema-less storage that scales well for high-volume or varied data. They are well-suited for social media feeds, logs, and media storage alongside or instead of relational stores. Applications like Instagram combine SQL for structured transactions with NoSQL for media storage. Picking NoSQL works best when data is flexible or large-scale and relational structure is less central.",
+      "tags": [],
+      "aliases": [
+        "Non-Relational Database",
+        "NoSQL",
+        "Schema-Less Database",
+        "Distributed NoSQL"
+      ]
+    },
+    {
+      "id": "pat-fault-tolerance",
+      "title": "Fault Tolerance and Redundancy",
+      "level": 2,
+      "domain": "Fault Tolerance and Distributed Consistency",
+      "summary": "Designing systems to survive component and network failures using resource duplication, replication, and graceful degradation. It assumes failures will happen and keeps core flows working.",
+      "description": "Fault tolerance ensures a system continues operating when hard drives fail, servers crash, or cables are cut. It relies on redundancy by duplicating resources, replication by keeping multiple data copies, and graceful degradation so non-critical failures do not break core features. For example, if search fails on Netflix, users can still browse movies. Assuming failure and designing for resilience prevents outages from cascading.",
+      "tags": [],
+      "aliases": [
+        "Fault Tolerance",
+        "Redundancy and Replication",
+        "Resilience",
+        "High Availability Design"
+      ]
+    },
+    {
+      "id": "pat-cap-theorem",
+      "title": "CAP Theorem Trade-off",
+      "level": 2,
+      "domain": "Fault Tolerance and Distributed Consistency",
+      "summary": "A distributed systems principle stating that a system can guarantee only two of consistency, availability, and partition tolerance. Architects must choose which trade-off fits their domain.",
+      "description": "The CAP theorem explains that distributed systems cannot simultaneously guarantee full consistency, availability, and partition tolerance. Systems must prioritize two of the three based on business and user requirements. Banking systems prioritize consistency and partition tolerance, whereas social media often prioritizes availability and partition tolerance with eventual consistency. Choosing wisely requires accepting explicit trade-offs rather than expecting everything at once.",
+      "tags": [],
+      "aliases": [
+        "CAP Theorem",
+        "Brewer's Theorem",
+        "CAP",
+        "Consistency Availability Partition"
+      ]
+    },
+    {
+      "id": "pat-monolith-architecture",
+      "title": "Monolithic Architecture",
+      "level": 2,
+      "domain": "Architecture and Asynchronous Processing",
+      "summary": "Structuring an application as a single large codebase rather than separate services. It is easy to start with but becomes harder to scale as the system grows.",
+      "description": "A monolith keeps application functionality inside one large block of code. It offers a straightforward starting point for building a system quickly without early distributed service overhead. However, it becomes harder to scale independently as features and load expand over time. Teams often contrast monoliths with microservices when deciding how to structure and scale codebases.",
+      "tags": [],
+      "aliases": [
+        "Monolith",
+        "Monolithic App",
+        "Single Codebase",
+        "Monolithic System"
+      ]
+    },
+    {
+      "id": "pat-event-driven-queues",
+      "title": "Event-Driven Message Queues",
+      "level": 2,
+      "domain": "Architecture and Asynchronous Processing",
+      "summary": "Buffering work in queues between producers and consumers so systems absorb traffic spikes without dropping requests. This decouples services and keeps synchronous user actions fast.",
+      "description": "Message queues line up incoming tasks like tickets at a deli counter instead of dropping requests under heavy load. Producers add tasks to the queue while consumers process them at their own pace. In an e-commerce app, queuing order confirmation emails keeps checkout feeling instant while decoupling background work. Queues smooth out demand spikes and separate fast user paths from slower follow-up tasks.",
+      "tags": [],
+      "aliases": [
+        "Message Queues",
+        "Event-Driven Systems",
+        "Async Queuing",
+        "Task Queues"
+      ]
+    },
+    {
+      "id": "pat-security-auth",
+      "title": "Security and Authentication",
+      "level": 2,
+      "domain": "Security and Observability",
+      "summary": "Embedding identity verification, permission enforcement, and data encryption into system design to protect users and data. Security must scale alongside the system rather than remain an afterthought.",
+      "description": "Security protects a system by verifying identity, enforcing permissions, and encrypting data in transit and at rest. Authentication establishes who a user is using passwords, OAuth, or biometrics, while authorization controls what actions and roles are permitted. Platforms like AWS gate user actions behind authentication and permissions. Because a system is only as strong as its weakest link, security must scale with system growth.",
+      "tags": [],
+      "aliases": [
+        "Application Security",
+        "Auth and Encryption",
+        "Access Control and Security",
+        "Identity and Security"
+      ]
+    },
+    {
+      "id": "pat-monitoring-observability",
+      "title": "Monitoring and Observability",
+      "level": 2,
+      "domain": "Security and Observability",
+      "summary": "Tracking system health and request behavior through metrics, logs, and tracing to catch issues before users do. Visibility makes diagnosing and fixing failures possible.",
+      "description": "Monitoring and observability act like a regular check-up that surfaces problems before users experience them. They rely on metrics for resource and latency numbers, logs for records of events, and tracing to follow a request across services. Tools such as Prometheus, Grafana, and the ELK stack support observability in practice. Since issues cannot be fixed if they cannot be measured, observability is essential for reliable operations.",
+      "tags": [],
+      "aliases": [
+        "Observability",
+        "System Monitoring",
+        "Telemetry",
+        "Metrics Logs Tracing"
+      ]
+    },
+    {
+      "id": "cmp-round-robin-lb",
+      "title": "Round Robin Load Balancing",
+      "level": 3,
+      "domain": "Scalability and Traffic Management",
+      "summary": "A load balancing mechanism that distributes incoming requests across servers in rotation. It cycles evenly through available targets to spread traffic.",
+      "description": "Round robin routes incoming requests sequentially across a pool of servers in rotation. It provides a straightforward way to share traffic across multiple instances without concentrating all requests on one node. It works well when servers have similar capacity and request costs are fairly even. If server load or connection durations vary widely, other routing mechanisms may fit better.",
+      "tags": [],
+      "aliases": [
+        "Round Robin",
+        "RR Routing",
+        "Cyclic Distribution",
+        "Rotating Load Balance"
+      ]
+    },
+    {
+      "id": "cmp-least-connections-lb",
+      "title": "Least Connections Load Balancing",
+      "level": 3,
+      "domain": "Scalability and Traffic Management",
+      "summary": "A load balancing mechanism that directs new traffic to the server with the fewest active connections. It helps prevent overloading busy instances when request durations vary.",
+      "description": "Least connections sends incoming requests to whichever server currently handles the fewest active connections or users. This helps balance load more dynamically than blind rotation when some connections stay open longer than others. It is useful in load balancing setups where active workload per server differs over time. It still relies on healthy backend servers and proper traffic management to avoid bottlenecks.",
+      "tags": [],
+      "aliases": [
+        "Least Connections",
+        "LC Routing",
+        "Fewest Active Users Routing",
+        "Dynamic Connection Balancing"
+      ]
+    },
+    {
+      "id": "cmp-geo-routing",
+      "title": "Geo-Routing",
+      "level": 3,
+      "domain": "Scalability and Traffic Management",
+      "summary": "A traffic routing mechanism that directs user requests to the nearest server or data center. For example, YouTube can serve videos from a local data center.",
+      "description": "Geo-routing directs incoming requests to the server or data center closest to the user. Platforms like YouTube use proximity routing so users receive videos from a local data center rather than distant infrastructure. It reduces network distance and helps manage traffic across distributed locations. Proper configuration is required so regional routing aligns with server availability and load.",
+      "tags": [],
+      "aliases": [
+        "Geographic Routing",
+        "Location-Based Routing",
+        "GeoDNS Routing",
+        "Nearest Data Center Routing"
+      ]
+    },
+    {
+      "id": "cmp-browser-cache",
+      "title": "Browser Cache",
+      "level": 3,
+      "domain": "Data Storage and Caching",
+      "summary": "A caching layer that stores images and files locally in the user's browser. It speeds up repeat views by avoiding re-downloading unchanged assets from servers.",
+      "description": "Browser caching keeps images and files locally on the client device so subsequent page visits load faster. It reduces repeat network fetches and lowers backend request volume for static assets. It forms one tier of a broader caching strategy alongside server and CDN caches. Stale local assets can occur if cached files are not refreshed when updates ship.",
+      "tags": [],
+      "aliases": [
+        "Client Cache",
+        "HTTP Browser Cache",
+        "Local Browser Storage",
+        "Web Cache"
+      ]
+    },
+    {
+      "id": "cmp-memory-cache",
+      "title": "In-Memory Database Cache",
+      "level": 3,
+      "domain": "Data Storage and Caching",
+      "summary": "An in-memory caching mechanism such as Redis or Memcached that stores frequent queries in RAM. It accelerates reads compared to repeatedly hitting the database.",
+      "description": "In-memory database caches like Redis and Memcached keep frequent query results in fast memory for quick retrieval. They reduce database read pressure and speed up response times across high-traffic applications. Because memory is limited and separate from primary storage, teams must manage what gets cached and keep data aligned. Using Redis or Memcached is a common way to accelerate frequent reads.",
+      "tags": [],
+      "aliases": [
+        "Redis",
+        "Memcached",
+        "Database Cache",
+        "Memory Cache"
+      ]
+    },
+    {
+      "id": "cmp-cdn",
+      "title": "Content Delivery Network",
+      "level": 3,
+      "domain": "Data Storage and Caching",
+      "summary": "A distributed caching network that stores videos and images across the globe so content loads fast everywhere. Netflix relies on CDN-style caching to deliver smooth media globally.",
+      "description": "A CDN caches media such as videos and images across global locations closer to end users. This allows services like Netflix to feel fast worldwide instead of serving every asset from a single distant origin. It lowers latency and cuts origin bandwidth load for media-heavy traffic. It complements local browser caching and backend caches in a layered caching design.",
+      "tags": [],
+      "aliases": [
+        "CDN",
+        "Edge Cache",
+        "Content Distribution Network",
+        "Global Media Cache"
+      ]
+    },
+    {
+      "id": "cmp-data-replication",
+      "title": "Data Replication",
+      "level": 3,
+      "domain": "Fault Tolerance and Distributed Consistency",
+      "summary": "Keeping multiple copies of data across nodes so information survives hardware or server failures. It is a core building block of fault-tolerant systems.",
+      "description": "Data replication maintains multiple copies of data so a single disk or server failure does not cause permanent data loss. It works alongside resource redundancy to keep systems resilient when infrastructure breaks. However, maintaining multiple copies introduces distributed coordination and consistency considerations across nodes. Replication is essential whenever availability and fault survival matter.",
+      "tags": [],
+      "aliases": [
+        "Replication",
+        "Data Copies",
+        "Replica Nodes",
+        "State Replication"
+      ]
+    },
+    {
+      "id": "cmp-graceful-degradation",
+      "title": "Graceful Degradation",
+      "level": 3,
+      "domain": "Fault Tolerance and Distributed Consistency",
+      "summary": "Allowing secondary features to fail or step back while keeping core user journeys working. For instance, users can still browse movies on Netflix even if search fails.",
+      "description": "Graceful degradation ensures a partial failure in one subsystem does not take down the entire application. An example is still being able to browse movies on Netflix when search fails. It helps systems survive real-world faults while preserving a usable experience. Designing clear fallback behavior is key to resilient system design.",
+      "tags": [],
+      "aliases": [
+        "Degraded Mode",
+        "Fallback Behavior",
+        "Partial Failure Handling",
+        "Soft Degradation"
+      ]
+    },
+    {
+      "id": "cmp-message-broker",
+      "title": "Message Broker and Queue",
+      "level": 3,
+      "domain": "Architecture and Asynchronous Processing",
+      "summary": "Queueing and event-streaming middleware such as Kafka, RabbitMQ, or AWS SQS that buffers tasks between producers and consumers. It absorbs traffic spikes without dropping work.",
+      "description": "Tools like Kafka, RabbitMQ, and AWS SQS act as message queues that hold tasks until consumers are ready to process them. Producers publish tasks while consumers work through them at their own pace, preventing sudden spikes from overwhelming downstream services. This supports asynchronous workflows such as sending order confirmation emails after checkout. Selecting and operating a queue adds messaging infrastructure that must be monitored.",
+      "tags": [],
+      "aliases": [
+        "Kafka",
+        "RabbitMQ",
+        "AWS SQS",
+        "Message Queue Broker"
+      ]
+    },
+    {
+      "id": "cmp-auth-encryption",
+      "title": "Authentication, Authorization, and Encryption",
+      "level": 3,
+      "domain": "Security and Observability",
+      "summary": "Core security mechanisms combining identity checks, role and permission enforcement, and encryption in transit and at rest. Together they gate actions and protect sensitive data.",
+      "description": "Authentication verifies identity through passwords, OAuth, or biometrics, while authorization enforces roles and permissions on what users can do. Encryption protects data both in transit over HTTPS and at rest in storage. In platforms like AWS, user actions are gated by authentication combined with permissions. Applying these mechanisms consistently helps keep systems secure as they scale.",
+      "tags": [],
+      "aliases": [
+        "AuthN AuthZ Encryption",
+        "OAuth and Encryption",
+        "Identity Permissions Encryption",
+        "Security Controls"
+      ]
+    },
+    {
+      "id": "cmp-telemetry-stack",
+      "title": "Metrics, Logs, and Tracing Stack",
+      "level": 3,
+      "domain": "Security and Observability",
+      "summary": "The combination of metrics, logs, and distributed tracing—implemented with tools like Prometheus, Grafana, and the ELK stack—to observe system health and request flows.",
+      "description": "Metrics track quantitative signals such as CPU, memory, and request times, while logs record what happened and tracing follows requests across services. Tools such as Prometheus, Grafana, and the ELK stack provide these observability capabilities in practice. Together they help engineers spot failures before users report them and pinpoint root causes. Without metrics, logs, and tracing, diagnosing multi-service issues becomes much harder.",
+      "tags": [],
+      "aliases": [
+        "Prometheus Grafana ELK",
+        "Metrics Logs Tracing",
+        "Observability Stack",
+        "Telemetry Pipeline"
+      ]
+    },
+    {
+      "id": "trd-single-point-bottleneck",
+      "title": "Single-Server Bottleneck and Failure Risk",
+      "level": 4,
+      "domain": "Scalability and Traffic Management",
+      "summary": "The risk that concentrating load or capacity on a single server creates a traffic bottleneck or vulnerability under high demand. Concentrating traffic on one path stalls throughput and stresses hardware.",
+      "description": "When traffic floods into one entry point or relies heavily on a single server, bottlenecks form and even strong servers can crumble under stress. Relying on a single server rather than spreading load across multiple machines also limits fault tolerance and cost-effective scaling. Distributing traffic and scaling out across multiple servers directly addresses these bottlenecks. Ignoring traffic distribution quickly degrades reliability as user volume climbs.",
+      "tags": [],
+      "aliases": [
+        "Single Node Bottleneck",
+        "Server Overload Risk",
+        "Single Point of Strain",
+        "Traffic Bottleneck"
+      ]
+    },
+    {
+      "id": "trd-cache-staleness-overhead",
+      "title": "Cache Stale Data and Maintenance Overhead",
+      "level": 4,
+      "domain": "Data Storage and Caching",
+      "summary": "The trade-off where fast cached copies can become out of sync with underlying data or add extra caching layers to manage. Faster reads come with the need to keep cached data relevant.",
+      "description": "Caching speeds up reads by orders of magnitude, but keeping copies in browsers, memory caches, or CDNs introduces extra state outside the primary database. If underlying data changes or cache entries are not refreshed properly, users may see outdated information. Teams also maintain separate cache infrastructure such as Redis, Memcached, or CDNs alongside databases. Balancing read speed against data freshness is a central caching trade-off.",
+      "tags": [],
+      "aliases": [
+        "Stale Cache Risk",
+        "Cache Coherency Trade-off",
+        "Cache Overhead",
+        "Outdated Cache"
+      ]
+    },
+    {
+      "id": "trd-schema-workload-mismatch",
+      "title": "Database Schema and Workload Mismatch",
+      "level": 4,
+      "domain": "Data Storage and Caching",
+      "summary": "The risk of picking a relational or non-relational database that does not fit the data structure or access pattern. Choosing poorly is like trying to cook soup with a frying pan.",
+      "description": "SQL offers structured transactional reliability while NoSQL provides schema-less flexibility and horizontal scale, and neither fits every workload equally well. Using a relational store for unsuited unstructured scale or a schema-less store where structured transactions are central creates friction. Many systems such as Instagram use both SQL and NoSQL to match different data types. Careful evaluation of data characteristics helps avoid costly storage trade-offs.",
+      "tags": [],
+      "aliases": [
+        "Wrong Database Choice",
+        "SQL vs NoSQL Mismatch",
+        "Data Model Mismatch",
+        "Storage Trade-off"
+      ]
+    },
+    {
+      "id": "trd-cap-consistency-availability",
+      "title": "Consistency vs. Availability Under Partition",
+      "level": 4,
+      "domain": "Fault Tolerance and Distributed Consistency",
+      "summary": "The fundamental distributed systems trade-off between serving every request immediately or ensuring every read reflects the latest data when network partitions occur. Systems must choose which guarantee takes priority.",
+      "description": "Under the CAP theorem, a distributed system cannot simultaneously guarantee consistency, availability, and partition tolerance. Prioritizing consistency and partition tolerance, as in banking, can mean sacrificing immediate availability during network splits, whereas prioritizing availability with eventual consistency fits social media. Accepting eventual consistency allows availability during partitions at the cost of temporary staleness. Engineers must choose this trade-off deliberately based on domain rules.",
+      "tags": [],
+      "aliases": [
+        "CAP Trade-off",
+        "Consistency vs Availability",
+        "Eventual Consistency Trade-off",
+        "Partition Trade-off"
+      ]
+    },
+    {
+      "id": "trd-service-complexity-overhead",
+      "title": "Distributed Service Complexity",
+      "level": 4,
+      "domain": "Architecture and Asynchronous Processing",
+      "summary": "The added architectural and operational complexity that comes with splitting a system into many independent services over APIs. Higher scalability and independent deploys trade off against simplicity.",
+      "description": "While microservices help teams scale and deploy independent services like auth, payments, and search, they add complexity compared to a monolith. Coordinating multiple services over APIs increases moving parts and makes end-to-end request behavior harder to track without good observability. Monoliths are easier to start with but harder to scale later, creating a clear architectural trade-off. Teams should weigh this complexity against their scaling and deployment needs.",
+      "tags": [],
+      "aliases": [
+        "Microservices Complexity",
+        "Distributed Overhead",
+        "Service Sprawl Complexity",
+        "Operational Complexity"
+      ]
+    },
+    {
+      "id": "trd-async-lag-queue-load",
+      "title": "Asynchronous Processing Lag and Queue Backlog",
+      "level": 4,
+      "domain": "Architecture and Asynchronous Processing",
+      "summary": "The trade-off that deferring work to message queues decouples immediate user responses from background execution, introducing eventual completion rather than synchronous execution. Queues absorb spikes while consumers catch up.",
+      "description": "Placing tasks into message queues lets user-facing flows like checkout respond quickly while background tasks such as confirmation emails run asynchronously. However, because consumers process tasks at their own pace, downstream work happens after the initial request rather than synchronously. Heavy traffic spikes can build up queued work until consumers clear the backlog. This trade-off is valuable when spikes occur and immediate completion of background tasks is not required.",
+      "tags": [],
+      "aliases": [
+        "Queue Backlog",
+        "Async Delay",
+        "Consumer Lag",
+        "Deferred Processing Delay"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source": "pat-retry",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Retry supports the Reliability pillar by helping applications recover from temporary remote failures."
+    },
+    {
+      "source": "pat-circuit-breaker",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Circuit Breaker supports the Reliability pillar by isolating persistent remote faults."
+    },
+    {
+      "source": "pat-circuit-breaker",
+      "target": "dom-performance-efficiency",
+      "type": "PART_OF",
+      "note": "Circuit Breaker supports Performance Efficiency by failing fast instead of blocking resources on unresponsive dependencies."
+    },
+    {
+      "source": "pat-queue-based-load-leveling",
+      "target": "dom-performance-efficiency",
+      "type": "PART_OF",
+      "note": "Queue-Based Load Leveling supports Performance Efficiency by smoothing intermittent heavy traffic loads."
+    },
+    {
+      "source": "pat-queue-based-load-leveling",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Queue-Based Load Leveling supports Reliability by preventing traffic bursts from overwhelming backend services."
+    },
+    {
+      "source": "pat-queue-based-load-leveling",
+      "target": "dom-cost-optimization",
+      "type": "PART_OF",
+      "note": "Queue-Based Load Leveling supports Cost Optimization by allowing backend services to be sized for average rather than peak load."
+    },
+    {
+      "source": "pat-competing-consumers",
+      "target": "dom-performance-efficiency",
+      "type": "PART_OF",
+      "note": "Competing Consumers supports Performance Efficiency by enabling parallel processing of queued messages."
+    },
+    {
+      "source": "pat-idempotent-consumer",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Idempotent Consumer supports Reliability by ensuring duplicate message deliveries do not corrupt application state."
+    },
+    {
+      "source": "pat-saga",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Saga supports Reliability by maintaining data consistency across distributed microservice transactions."
+    },
+    {
+      "source": "pat-compensating-transaction",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Compensating Transaction supports Reliability by undoing completed steps when an eventually consistent operation fails."
+    },
+    {
+      "source": "pat-gateway-routing",
+      "target": "dom-operational-excellence",
+      "type": "PART_OF",
+      "note": "Gateway Routing supports Operational Excellence by managing routing to multiple backend services through a single endpoint."
+    },
+    {
+      "source": "pat-gateway-aggregation",
+      "target": "dom-performance-efficiency",
+      "type": "PART_OF",
+      "note": "Gateway Aggregation supports Performance Efficiency by combining multiple backend requests into a single call."
+    },
+    {
+      "source": "pat-gateway-offloading",
+      "target": "dom-security",
+      "type": "PART_OF",
+      "note": "Gateway Offloading supports Security by centralizing shared security and proxy functions at the gateway."
+    },
+    {
+      "source": "pat-gatekeeper",
+      "target": "dom-security",
+      "type": "PART_OF",
+      "note": "Gatekeeper supports Security by validating and sanitizing external requests before they reach private backends."
+    },
+    {
+      "source": "pat-bulkhead",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Bulkhead supports Reliability by isolating application components into pools so localized failures do not cascade."
+    },
+    {
+      "source": "pat-cache-aside",
+      "target": "dom-performance-efficiency",
+      "type": "PART_OF",
+      "note": "Cache-Aside supports Performance Efficiency by serving frequently read data from an on-demand cache."
+    },
+    {
+      "source": "pat-cqrs",
+      "target": "dom-performance-efficiency",
+      "type": "PART_OF",
+      "note": "CQRS supports Performance Efficiency by separating read and write interfaces for independent optimization."
+    },
+    {
+      "source": "pat-event-sourcing",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Event Sourcing supports Reliability by recording all domain state changes in an immutable append-only store."
+    },
+    {
+      "source": "pat-materialized-view",
+      "target": "dom-performance-efficiency",
+      "type": "PART_OF",
+      "note": "Materialized View supports Performance Efficiency by prepopulating query-optimized views over underlying data stores."
+    },
+    {
+      "source": "pat-claim-check",
+      "target": "dom-cost-optimization",
+      "type": "PART_OF",
+      "note": "Claim Check supports Cost Optimization by keeping oversized payloads off expensive high-throughput message buses."
+    },
+    {
+      "source": "pat-strangler-fig",
+      "target": "dom-operational-excellence",
+      "type": "PART_OF",
+      "note": "Strangler Fig supports Operational Excellence by enabling incremental, low-risk migration from legacy systems."
+    },
+    {
+      "source": "pat-anti-corruption-layer",
+      "target": "dom-operational-excellence",
+      "type": "PART_OF",
+      "note": "Anti-Corruption Layer supports Operational Excellence by isolating modern applications from legacy interfaces."
+    },
+    {
+      "source": "pat-throttling",
+      "target": "dom-security",
+      "type": "PART_OF",
+      "note": "Throttling supports Security and Reliability by controlling resource consumption across tenants and services."
+    },
+    {
+      "source": "pat-rate-limiting",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Rate Limiting supports Reliability by pacing resource consumption to avoid throttling failures."
+    },
+    {
+      "source": "pat-choreography",
+      "target": "dom-operational-excellence",
+      "type": "PART_OF",
+      "note": "Choreography supports Operational Excellence by removing central orchestrator dependencies across services."
+    },
+    {
+      "source": "pat-scheduler-agent-supervisor",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Scheduler Agent Supervisor supports Reliability by coordinating and monitoring distributed actions across services."
+    },
+    {
+      "source": "pat-valet-key",
+      "target": "dom-security",
+      "type": "PART_OF",
+      "note": "Valet Key supports Security by granting clients restricted, token-scoped direct access to specific resources."
+    },
+    {
+      "source": "pat-queue-based-load-leveling",
+      "target": "cmp-message-queue-buffer",
+      "type": "DEPENDS_ON",
+      "note": "Queue-Based Load Leveling uses an asynchronous message queue buffer to smooth intermittent heavy loads."
+    },
+    {
+      "source": "pat-competing-consumers",
+      "target": "cmp-message-queue-buffer",
+      "type": "DEPENDS_ON",
+      "note": "Competing Consumers uses a shared messaging channel buffer so multiple workers can process messages concurrently."
+    },
+    {
+      "source": "pat-event-sourcing",
+      "target": "cmp-append-only-store",
+      "type": "DEPENDS_ON",
+      "note": "Event Sourcing uses an append-only store to record the complete sequence of domain events."
+    },
+    {
+      "source": "pat-gatekeeper",
+      "target": "cmp-dedicated-validation-host",
+      "type": "DEPENDS_ON",
+      "note": "Gatekeeper uses a dedicated validation host instance to sanitize requests before forwarding them to private backends."
+    },
+    {
+      "source": "pat-bulkhead",
+      "target": "cmp-isolated-resource-pools",
+      "type": "DEPENDS_ON",
+      "note": "Bulkhead uses isolated resource pools to contain failures within separate application partitions."
+    },
+    {
+      "source": "pat-claim-check",
+      "target": "cmp-external-payload-store",
+      "type": "DEPENDS_ON",
+      "note": "Claim Check uses an external payload store and reference token to keep large payloads off the message bus."
+    },
+    {
+      "source": "pat-saga",
+      "target": "pat-compensating-transaction",
+      "type": "DEPENDS_ON",
+      "note": "Saga builds on Compensating Transaction to maintain data consistency when a distributed operation fails partway through."
+    },
+    {
+      "source": "pat-scheduler-agent-supervisor",
+      "target": "pat-choreography",
+      "type": "ALTERNATIVE_TO",
+      "note": "Scheduler Agent Supervisor coordinates distributed actions centrally, whereas Choreography lets individual services decide execution without a central orchestrator."
+    },
+    {
+      "source": "pat-retry",
+      "target": "trd-persistent-fault-amplification",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Retrying failed operations causes persistent fault amplification if an application continues retrying when a remote fault persists."
+    },
+    {
+      "source": "trd-persistent-fault-amplification",
+      "target": "pat-circuit-breaker",
+      "type": "MITIGATED_BY",
+      "note": "Persistent fault amplification from continuous retries is mitigated by pairing Retry with Circuit Breaker to stop retrying when a fault persists."
+    },
+    {
+      "source": "pat-competing-consumers",
+      "target": "trd-duplicate-message-processing",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Concurrent message processing across Competing Consumers can result in duplicate message delivery and execution."
+    },
+    {
+      "source": "trd-duplicate-message-processing",
+      "target": "pat-idempotent-consumer",
+      "type": "MITIGATED_BY",
+      "note": "Duplicate message execution is mitigated by Idempotent Consumer so processing a message multiple times has the same effect as processing it once."
+    },
+    {
+      "source": "pat-event-sourcing",
+      "target": "trd-eventual-consistency-lag",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Storing state as an append-only event log makes direct query operations inefficient and introduces read projection lag."
+    },
+    {
+      "source": "pat-cqrs",
+      "target": "trd-eventual-consistency-lag",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Separating read and write interfaces in CQRS introduces synchronization lag between data updates and read views."
+    },
+    {
+      "source": "trd-eventual-consistency-lag",
+      "target": "pat-materialized-view",
+      "type": "MITIGATED_BY",
+      "note": "Query inefficiencies and poorly formatted source data in Event Sourcing or CQRS are mitigated by generating prepopulated Materialized Views."
+    },
+    {
+      "source": "pat-saga",
+      "target": "trd-partial-distributed-failure",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Coordinating multi-service transactions without global locks exposes workflows to partial distributed transaction failures when a step fails partway through."
+    },
+    {
+      "source": "trd-partial-distributed-failure",
+      "target": "pat-compensating-transaction",
+      "type": "MITIGATED_BY",
+      "note": "Partial distributed transaction failures are mitigated by Compensating Transaction to undo completed steps."
+    },
+    {
+      "source": "pat-strangler-fig",
+      "target": "trd-legacy-schema-coupling",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Incrementally replacing a legacy system with Strangler Fig requires modern services to coexist and interact with legacy schemas during migration."
+    },
+    {
+      "source": "trd-legacy-schema-coupling",
+      "target": "pat-anti-corruption-layer",
+      "type": "MITIGATED_BY",
+      "note": "Legacy schema coupling is mitigated by an Anti-Corruption Layer adapter between the modern application and legacy system."
+    },
+    {
+      "source": "pat-throttling",
+      "target": "trd-throttling-rejection-errors",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Controlling resource consumption via Throttling causes excess requests to be rejected with throttling errors."
+    },
+    {
+      "source": "trd-throttling-rejection-errors",
+      "target": "pat-rate-limiting",
+      "type": "MITIGATED_BY",
+      "note": "Throttling rejection errors are mitigated by Rate Limiting to control and pace resource consumption."
+    },
+    {
+      "source": "pat-n-tier",
+      "target": "dom-cloud-application-architecture",
+      "type": "PART_OF",
+      "note": "N-tier is one of the six core cloud application architecture styles defined in the domain."
+    },
+    {
+      "source": "pat-web-queue-worker",
+      "target": "dom-cloud-application-architecture",
+      "type": "PART_OF",
+      "note": "Web-Queue-Worker is one of the six core cloud application architecture styles defined in the domain."
+    },
+    {
+      "source": "pat-microservices",
+      "target": "dom-cloud-application-architecture",
+      "type": "PART_OF",
+      "note": "Microservices is one of the six core cloud application architecture styles defined in the domain."
+    },
+    {
+      "source": "pat-event-driven",
+      "target": "dom-cloud-application-architecture",
+      "type": "PART_OF",
+      "note": "Event-driven architecture is one of the six core cloud application architecture styles defined in the domain."
+    },
+    {
+      "source": "pat-big-data",
+      "target": "dom-cloud-application-architecture",
+      "type": "PART_OF",
+      "note": "Big data is one of the six core cloud application architecture styles defined in the domain."
+    },
+    {
+      "source": "pat-big-compute",
+      "target": "dom-cloud-application-architecture",
+      "type": "PART_OF",
+      "note": "Big compute is one of the six core cloud application architecture styles defined in the domain."
+    },
+    {
+      "source": "pat-n-tier",
+      "target": "cmp-horizontal-layered-tiers",
+      "type": "DEPENDS_ON",
+      "note": "N-tier divides applications into horizontal logical layers and physical tiers with downward dependency rules."
+    },
+    {
+      "source": "pat-web-queue-worker",
+      "target": "cmp-asynchronous-message-queue",
+      "type": "DEPENDS_ON",
+      "note": "Web-Queue-Worker decouples the web front end from the back-end worker using an asynchronous message queue."
+    },
+    {
+      "source": "pat-microservices",
+      "target": "cmp-bounded-context-private-data",
+      "type": "DEPENDS_ON",
+      "note": "Microservices isolate each single-responsibility service within a bounded context with private data storage."
+    },
+    {
+      "source": "pat-microservices",
+      "target": "cmp-observability-mom-orchestration",
+      "type": "DEPENDS_ON",
+      "note": "Microservices rely on observability, message-oriented middleware, and orchestration for service discovery, autoscaling, and resiliency."
+    },
+    {
+      "source": "pat-event-driven",
+      "target": "cmp-pubsub-event-ingestion",
+      "type": "DEPENDS_ON",
+      "note": "Event-driven architecture uses a publish-subscribe model with event ingestion brokers connecting decoupled producers and consumers."
+    },
+    {
+      "source": "pat-big-data",
+      "target": "cmp-batch-and-stream-processing",
+      "type": "DEPENDS_ON",
+      "note": "Big data combines batch processing and real-time stream processing pipelines feeding an analytical data store."
+    },
+    {
+      "source": "pat-big-compute",
+      "target": "cmp-parallel-and-coupled-task-execution",
+      "type": "DEPENDS_ON",
+      "note": "Big compute partitions workloads into parallel or tightly coupled tasks executed across thousands of compute cores."
+    },
+    {
+      "source": "pat-n-tier",
+      "target": "trd-low-release-agility",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Horizontal layering in N-tier makes it difficult to introduce changes without affecting multiple parts of the application, limiting agility."
+    },
+    {
+      "source": "pat-web-queue-worker",
+      "target": "trd-low-release-agility",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Without careful design, both the web front end and worker in Web-Queue-Worker can become large and monolithic."
+    },
+    {
+      "source": "trd-low-release-agility",
+      "target": "pat-microservices",
+      "type": "MITIGATED_BY",
+      "note": "Microservices mitigate low release agility by decomposing applications into autonomous services that can be updated and deployed independently."
+    },
+    {
+      "source": "pat-web-queue-worker",
+      "target": "trd-eventual-consistency-and-duplicates",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Asynchronous message queuing between front end and worker introduces eventual consistency and potential duplicate messages."
+    },
+    {
+      "source": "pat-event-driven",
+      "target": "trd-eventual-consistency-and-duplicates",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Decoupled event brokers introduce challenges around guaranteed delivery, event ordering, and eventual consistency across distributed components."
+    },
+    {
+      "source": "trd-eventual-consistency-and-duplicates",
+      "target": "pat-n-tier",
+      "type": "MITIGATED_BY",
+      "note": "Synchronous layered calls against a shared data tier in N-tier avoid distributed asynchronous eventual consistency when real-time decoupling is unnecessary."
+    },
+    {
+      "source": "pat-microservices",
+      "target": "trd-distributed-complexity-and-latency",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Decomposing into autonomous services introduces service discovery complexity, interservice communication latency, and operational manageability overhead."
+    },
+    {
+      "source": "trd-distributed-complexity-and-latency",
+      "target": "pat-web-queue-worker",
+      "type": "MITIGATED_BY",
+      "note": "Choosing Web-Queue-Worker for relatively simple domains avoids distributed microservices overhead while retaining independent worker scaling."
+    },
+    {
+      "source": "pat-n-tier",
+      "target": "trd-big-ball-of-mud",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Applying a simplistic layered style to a highly complex domain causes dependency management to break down into a big ball of mud."
+    },
+    {
+      "source": "trd-big-ball-of-mud",
+      "target": "pat-microservices",
+      "type": "MITIGATED_BY",
+      "note": "Enforcing strict bounded contexts and private data ownership in microservices prevents unmanaged cross-domain dependencies."
+    },
+    {
+      "source": "pat-microservices",
+      "target": "pat-n-tier",
+      "type": "ALTERNATIVE_TO",
+      "note": "Microservices vertically decompose applications by business capability as an agile alternative to horizontally layered N-tier architectures."
+    },
+    {
+      "source": "pat-event-driven",
+      "target": "pat-web-queue-worker",
+      "type": "ALTERNATIVE_TO",
+      "note": "Event-driven publish-subscribe streams serve as a multi-consumer real-time alternative to point-to-point Web-Queue-Worker job queuing."
+    },
+    {
+      "source": "pat-big-data",
+      "target": "pat-big-compute",
+      "type": "ALTERNATIVE_TO",
+      "note": "Big data focuses on data-parallel storage and analytics across huge datasets whereas Big compute focuses on CPU-intensive multi-core simulations."
+    },
+    {
+      "source": "pat-vertical-scaling",
+      "target": "dom-scalability-traffic",
+      "type": "PART_OF",
+      "note": "Vertical scaling is a core scaling approach within the scalability and traffic management domain."
+    },
+    {
+      "source": "pat-horizontal-scaling",
+      "target": "dom-scalability-traffic",
+      "type": "PART_OF",
+      "note": "Horizontal scaling is a primary scaling pattern in the scalability and traffic management domain."
+    },
+    {
+      "source": "pat-load-balancing",
+      "target": "dom-scalability-traffic",
+      "type": "PART_OF",
+      "note": "Load balancing is a central traffic management pattern for distributing requests across servers."
+    },
+    {
+      "source": "pat-caching",
+      "target": "dom-data-caching",
+      "type": "PART_OF",
+      "note": "Caching belongs to the data storage and caching domain to accelerate data access."
+    },
+    {
+      "source": "pat-sql-database",
+      "target": "dom-data-caching",
+      "type": "PART_OF",
+      "note": "SQL database design is a foundational data storage pattern within data storage and caching."
+    },
+    {
+      "source": "pat-nosql-database",
+      "target": "dom-data-caching",
+      "type": "PART_OF",
+      "note": "NoSQL database design is a core storage pattern within the data storage and caching domain."
+    },
+    {
+      "source": "pat-fault-tolerance",
+      "target": "dom-resilience-consistency",
+      "type": "PART_OF",
+      "note": "Fault tolerance and redundancy sit directly within fault tolerance and distributed consistency."
+    },
+    {
+      "source": "pat-cap-theorem",
+      "target": "dom-resilience-consistency",
+      "type": "PART_OF",
+      "note": "The CAP theorem defines consistency and availability trade-offs in fault tolerance and distributed consistency."
+    },
+    {
+      "source": "pat-monolith-architecture",
+      "target": "dom-architecture-asynchrony",
+      "type": "PART_OF",
+      "note": "Monolithic architecture is an application structuring pattern in architecture and asynchronous processing."
+    },
+    {
+      "source": "pat-microservices",
+      "target": "dom-architecture-asynchrony",
+      "type": "PART_OF",
+      "note": "Microservices architecture is a service decomposition pattern in architecture and asynchronous processing."
+    },
+    {
+      "source": "pat-event-driven-queues",
+      "target": "dom-architecture-asynchrony",
+      "type": "PART_OF",
+      "note": "Event-driven message queues are a core asynchronous decoupling pattern in this domain."
+    },
+    {
+      "source": "pat-security-auth",
+      "target": "dom-security-observability",
+      "type": "PART_OF",
+      "note": "Security and authentication is a foundational pillar of the security and observability domain."
+    },
+    {
+      "source": "pat-monitoring-observability",
+      "target": "dom-security-observability",
+      "type": "PART_OF",
+      "note": "Monitoring and observability is a core operational pillar of the security and observability domain."
+    },
+    {
+      "source": "pat-load-balancing",
+      "target": "cmp-round-robin-lb",
+      "type": "DEPENDS_ON",
+      "note": "Load balancing can use round robin to distribute incoming requests across servers in rotation."
+    },
+    {
+      "source": "pat-load-balancing",
+      "target": "cmp-least-connections-lb",
+      "type": "DEPENDS_ON",
+      "note": "Load balancing can use least connections to route traffic to servers with the fewest active users."
+    },
+    {
+      "source": "pat-load-balancing",
+      "target": "cmp-geo-routing",
+      "type": "DEPENDS_ON",
+      "note": "Load balancing can use geo-routing to direct requests to the nearest server or local data center."
+    },
+    {
+      "source": "pat-caching",
+      "target": "cmp-browser-cache",
+      "type": "DEPENDS_ON",
+      "note": "Caching uses browser caching to store images and files locally for faster repeat loads."
+    },
+    {
+      "source": "pat-caching",
+      "target": "cmp-memory-cache",
+      "type": "DEPENDS_ON",
+      "note": "Caching uses in-memory caches like Redis or Memcached to keep frequent queries in memory."
+    },
+    {
+      "source": "pat-caching",
+      "target": "cmp-cdn",
+      "type": "DEPENDS_ON",
+      "note": "Caching uses CDNs to distribute and cache videos and images globally for fast delivery."
+    },
+    {
+      "source": "pat-fault-tolerance",
+      "target": "cmp-data-replication",
+      "type": "DEPENDS_ON",
+      "note": "Fault tolerance uses data replication to keep multiple copies of data across nodes."
+    },
+    {
+      "source": "pat-fault-tolerance",
+      "target": "cmp-graceful-degradation",
+      "type": "DEPENDS_ON",
+      "note": "Fault tolerance uses graceful degradation so core features remain usable when a subsystem fails."
+    },
+    {
+      "source": "pat-event-driven-queues",
+      "target": "cmp-message-broker",
+      "type": "DEPENDS_ON",
+      "note": "Event-driven message queues use brokers like Kafka, RabbitMQ, or AWS SQS to queue tasks."
+    },
+    {
+      "source": "pat-security-auth",
+      "target": "cmp-auth-encryption",
+      "type": "DEPENDS_ON",
+      "note": "Security and authentication uses authentication, authorization, and encryption to protect access and data."
+    },
+    {
+      "source": "pat-monitoring-observability",
+      "target": "cmp-telemetry-stack",
+      "type": "DEPENDS_ON",
+      "note": "Monitoring and observability uses metrics, logs, and tracing via tools like Prometheus, Grafana, and ELK."
+    },
+    {
+      "source": "pat-vertical-scaling",
+      "target": "pat-horizontal-scaling",
+      "type": "ALTERNATIVE_TO",
+      "note": "Vertical scaling upgrades a single server while horizontal scaling adds more servers as an alternative scaling approach."
+    },
+    {
+      "source": "pat-sql-database",
+      "target": "pat-nosql-database",
+      "type": "ALTERNATIVE_TO",
+      "note": "SQL and NoSQL represent distinct relational and non-relational database design approaches chosen for different data needs."
+    },
+    {
+      "source": "pat-monolith-architecture",
+      "target": "pat-microservices",
+      "type": "ALTERNATIVE_TO",
+      "note": "Monolithic and microservices architectures are contrasting ways to structure and scale an application codebase."
+    },
+    {
+      "source": "pat-vertical-scaling",
+      "target": "trd-single-point-bottleneck",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Relying on vertical scaling concentrates capacity on one server rather than spreading load across multiple machines."
+    },
+    {
+      "source": "trd-single-point-bottleneck",
+      "target": "pat-load-balancing",
+      "type": "MITIGATED_BY",
+      "note": "Load balancing mitigates single-server bottlenecks by spreading traffic across multiple servers."
+    },
+    {
+      "source": "trd-single-point-bottleneck",
+      "target": "pat-horizontal-scaling",
+      "type": "MITIGATED_BY",
+      "note": "Horizontal scaling mitigates single-server limits by adding more servers to share the workload."
+    },
+    {
+      "source": "pat-caching",
+      "target": "trd-cache-staleness-overhead",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Caching introduces extra cached copies and layers that can become stale or require maintenance to keep current."
+    },
+    {
+      "source": "trd-cache-staleness-overhead",
+      "target": "pat-monitoring-observability",
+      "type": "MITIGATED_BY",
+      "note": "Monitoring and observability helps track system behavior and request performance across cached and backend layers."
+    },
+    {
+      "source": "pat-sql-database",
+      "target": "trd-schema-workload-mismatch",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Choosing a relational SQL database can cause a workload mismatch if data needs flexible schema-less scaling instead."
+    },
+    {
+      "source": "trd-schema-workload-mismatch",
+      "target": "pat-nosql-database",
+      "type": "MITIGATED_BY",
+      "note": "NoSQL database design provides a schema-less, scalable alternative when unstructured or high-scale data fits better."
+    },
+    {
+      "source": "cmp-data-replication",
+      "target": "trd-cap-consistency-availability",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Replicating data across distributed nodes forces trade-offs between consistency and availability during partitions."
+    },
+    {
+      "source": "pat-cap-theorem",
+      "target": "trd-cap-consistency-availability",
+      "type": "CAUSES_TRADEOFF",
+      "note": "The CAP theorem establishes that distributed systems must trade off among consistency, availability, and partition tolerance."
+    },
+    {
+      "source": "trd-cap-consistency-availability",
+      "target": "pat-fault-tolerance",
+      "type": "MITIGATED_BY",
+      "note": "Fault tolerance mechanisms like graceful degradation help systems stay usable even when parts encounter failures."
+    },
+    {
+      "source": "pat-microservices",
+      "target": "trd-service-complexity-overhead",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Splitting an app into independent microservices adds API and coordination complexity compared to a monolith."
+    },
+    {
+      "source": "trd-service-complexity-overhead",
+      "target": "pat-monitoring-observability",
+      "type": "MITIGATED_BY",
+      "note": "Monitoring and observability with tracing and metrics helps track and manage behavior across multiple services."
+    },
+    {
+      "source": "pat-event-driven-queues",
+      "target": "trd-async-lag-queue-load",
+      "type": "CAUSES_TRADEOFF",
+      "note": "Queueing tasks for asynchronous consumers decouples immediate responses from background processing completion time."
+    },
+    {
+      "source": "trd-async-lag-queue-load",
+      "target": "pat-horizontal-scaling",
+      "type": "MITIGATED_BY",
+      "note": "Scaling out instances across servers helps handle greater throughput and demand over time."
+    },
+    {
+      "source": "cmp-message-queue-buffer",
+      "target": "pat-queue-based-load-leveling",
+      "type": "PART_OF",
+      "note": "Asynchronous Message Queue Buffer is a component of Queue-Based Load Leveling."
+    },
+    {
+      "source": "cmp-message-queue-buffer",
+      "target": "pat-competing-consumers",
+      "type": "PART_OF",
+      "note": "Asynchronous Message Queue Buffer is a component of Competing Consumers."
+    },
+    {
+      "source": "cmp-append-only-store",
+      "target": "pat-event-sourcing",
+      "type": "PART_OF",
+      "note": "Append-Only Event Store is a component of Event Sourcing."
+    },
+    {
+      "source": "cmp-dedicated-validation-host",
+      "target": "pat-gatekeeper",
+      "type": "PART_OF",
+      "note": "Dedicated Validation and Sanitization Host is a component of Gatekeeper."
+    },
+    {
+      "source": "cmp-isolated-resource-pools",
+      "target": "pat-bulkhead",
+      "type": "PART_OF",
+      "note": "Isolated Resource Pools is a component of Bulkhead."
+    },
+    {
+      "source": "cmp-external-payload-store",
+      "target": "pat-claim-check",
+      "type": "PART_OF",
+      "note": "External Payload Store with Claim Token is a component of Claim Check."
+    },
+    {
+      "source": "cmp-horizontal-layered-tiers",
+      "target": "pat-n-tier",
+      "type": "PART_OF",
+      "note": "Horizontal Logical Layers and Physical Tiers is a component of N-tier Architecture."
+    },
+    {
+      "source": "cmp-asynchronous-message-queue",
+      "target": "pat-web-queue-worker",
+      "type": "PART_OF",
+      "note": "Asynchronous Message Queue is a component of Web-Queue-Worker Architecture."
+    },
+    {
+      "source": "cmp-bounded-context-private-data",
+      "target": "pat-microservices",
+      "type": "PART_OF",
+      "note": "Bounded Context and Private Data Ownership is a component of Microservices Architecture."
+    },
+    {
+      "source": "cmp-observability-mom-orchestration",
+      "target": "pat-microservices",
+      "type": "PART_OF",
+      "note": "Observability, Message-Oriented Middleware, and Orchestration is a component of Microservices Architecture."
+    },
+    {
+      "source": "cmp-pubsub-event-ingestion",
+      "target": "pat-event-driven",
+      "type": "PART_OF",
+      "note": "Publish-Subscribe Event Ingestion and Brokers is a component of Event-driven Architecture."
+    },
+    {
+      "source": "cmp-batch-and-stream-processing",
+      "target": "pat-big-data",
+      "type": "PART_OF",
+      "note": "Batch and Stream Processing Pipelines is a component of Big Data Architecture."
+    },
+    {
+      "source": "cmp-parallel-and-coupled-task-execution",
+      "target": "pat-big-compute",
+      "type": "PART_OF",
+      "note": "Parallel and Tightly Coupled Multi-Core Task Execution is a component of Big Compute Architecture."
+    },
+    {
+      "source": "cmp-round-robin-lb",
+      "target": "pat-load-balancing",
+      "type": "PART_OF",
+      "note": "Round Robin Load Balancing is a component of Load Balancing."
+    },
+    {
+      "source": "cmp-least-connections-lb",
+      "target": "pat-load-balancing",
+      "type": "PART_OF",
+      "note": "Least Connections Load Balancing is a component of Load Balancing."
+    },
+    {
+      "source": "cmp-geo-routing",
+      "target": "pat-load-balancing",
+      "type": "PART_OF",
+      "note": "Geo-Routing is a component of Load Balancing."
+    },
+    {
+      "source": "cmp-browser-cache",
+      "target": "pat-caching",
+      "type": "PART_OF",
+      "note": "Browser Cache is a component of Caching."
+    },
+    {
+      "source": "cmp-memory-cache",
+      "target": "pat-caching",
+      "type": "PART_OF",
+      "note": "In-Memory Database Cache is a component of Caching."
+    },
+    {
+      "source": "cmp-cdn",
+      "target": "pat-caching",
+      "type": "PART_OF",
+      "note": "Content Delivery Network is a component of Caching."
+    },
+    {
+      "source": "cmp-data-replication",
+      "target": "pat-fault-tolerance",
+      "type": "PART_OF",
+      "note": "Data Replication is a component of Fault Tolerance and Redundancy."
+    },
+    {
+      "source": "cmp-graceful-degradation",
+      "target": "pat-fault-tolerance",
+      "type": "PART_OF",
+      "note": "Graceful Degradation is a component of Fault Tolerance and Redundancy."
+    },
+    {
+      "source": "cmp-message-broker",
+      "target": "pat-event-driven-queues",
+      "type": "PART_OF",
+      "note": "Message Broker and Queue is a component of Event-Driven Message Queues."
+    },
+    {
+      "source": "cmp-auth-encryption",
+      "target": "pat-security-auth",
+      "type": "PART_OF",
+      "note": "Authentication, Authorization, and Encryption is a component of Security and Authentication."
+    },
+    {
+      "source": "cmp-telemetry-stack",
+      "target": "pat-monitoring-observability",
+      "type": "PART_OF",
+      "note": "Metrics, Logs, and Tracing Stack is a component of Monitoring and Observability."
+    },
+    {
+      "source": "trd-persistent-fault-amplification",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Persistent Fault Amplification is a trade-off in the Reliability domain."
+    },
+    {
+      "source": "trd-duplicate-message-processing",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Duplicate Message Execution is a trade-off in the Reliability domain."
+    },
+    {
+      "source": "trd-eventual-consistency-lag",
+      "target": "dom-performance-efficiency",
+      "type": "PART_OF",
+      "note": "Eventual Consistency and Query Read Lag is a trade-off in the Performance Efficiency domain."
+    },
+    {
+      "source": "trd-partial-distributed-failure",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Partial Distributed Transaction Failure is a trade-off in the Reliability domain."
+    },
+    {
+      "source": "trd-legacy-schema-coupling",
+      "target": "dom-operational-excellence",
+      "type": "PART_OF",
+      "note": "Legacy Schema and Protocol Coupling is a trade-off in the Operational Excellence domain."
+    },
+    {
+      "source": "trd-throttling-rejection-errors",
+      "target": "dom-reliability",
+      "type": "PART_OF",
+      "note": "Throttling Rejection Errors is a trade-off in the Reliability domain."
+    },
+    {
+      "source": "trd-low-release-agility",
+      "target": "dom-cloud-application-architecture",
+      "type": "PART_OF",
+      "note": "Low Release Agility Across Layers is a trade-off in the Cloud Application Architecture Styles domain."
+    },
+    {
+      "source": "trd-eventual-consistency-and-duplicates",
+      "target": "dom-cloud-application-architecture",
+      "type": "PART_OF",
+      "note": "Eventual Consistency, Ordering, and Duplicate Messages is a trade-off in the Cloud Application Architecture Styles domain."
+    },
+    {
+      "source": "trd-distributed-complexity-and-latency",
+      "target": "dom-cloud-application-architecture",
+      "type": "PART_OF",
+      "note": "Distributed Management Complexity and Interservice Latency is a trade-off in the Cloud Application Architecture Styles domain."
+    },
+    {
+      "source": "trd-big-ball-of-mud",
+      "target": "dom-cloud-application-architecture",
+      "type": "PART_OF",
+      "note": "Big Ball of Mud Structural Breakdown is a trade-off in the Cloud Application Architecture Styles domain."
+    },
+    {
+      "source": "trd-single-point-bottleneck",
+      "target": "dom-scalability-traffic",
+      "type": "PART_OF",
+      "note": "Single-Server Bottleneck and Failure Risk is a trade-off in the Scalability and Traffic Management domain."
+    },
+    {
+      "source": "trd-cache-staleness-overhead",
+      "target": "dom-data-caching",
+      "type": "PART_OF",
+      "note": "Cache Stale Data and Maintenance Overhead is a trade-off in the Data Storage and Caching domain."
+    },
+    {
+      "source": "trd-schema-workload-mismatch",
+      "target": "dom-data-caching",
+      "type": "PART_OF",
+      "note": "Database Schema and Workload Mismatch is a trade-off in the Data Storage and Caching domain."
+    },
+    {
+      "source": "trd-cap-consistency-availability",
+      "target": "dom-resilience-consistency",
+      "type": "PART_OF",
+      "note": "Consistency vs. Availability Under Partition is a trade-off in the Fault Tolerance and Distributed Consistency domain."
+    },
+    {
+      "source": "trd-service-complexity-overhead",
+      "target": "dom-architecture-asynchrony",
+      "type": "PART_OF",
+      "note": "Distributed Service Complexity is a trade-off in the Architecture and Asynchronous Processing domain."
+    },
+    {
+      "source": "trd-async-lag-queue-load",
+      "target": "dom-architecture-asynchrony",
+      "type": "PART_OF",
+      "note": "Asynchronous Processing Lag and Queue Backlog is a trade-off in the Architecture and Asynchronous Processing domain."
+    }
+  ]
+}
