@@ -25,7 +25,8 @@ class ChromaStore:
     def __init__(self, settings: Settings) -> None:
         self._path = settings.chroma_path
         self._client: ClientAPI | None = None
-        self._client_lock = threading.Lock()
+        self._client_lock = threading.RLock()  # re-entered via open_collection -> client
+        self._collection: tuple[str, Collection] | None = None  # (model, handle) for search
 
     @property
     def client(self) -> ClientAPI:
@@ -46,6 +47,7 @@ class ChromaStore:
         built with another model is refused unless `reset` drops it first.
         """
         if reset:
+            self._collection = None
             try:
                 self.client.delete_collection(COLLECTION_NAME)
             except Exception:  # nothing to delete
@@ -66,6 +68,33 @@ class ChromaStore:
                 f"EMBEDDING_MODEL is '{embedding_model}'. Re-run ingestion with --reset."
             )
         return collection
+
+    async def search(
+        self, embedding_model: str, vector: list[float], k: int
+    ) -> list[tuple[str, float]]:
+        """Nearest concepts as (node_id, similarity), best first. similarity = 1 - cosine distance."""
+        return await asyncio.to_thread(self._search_sync, embedding_model, vector, k)
+
+    def _search_sync(
+        self, embedding_model: str, vector: list[float], k: int
+    ) -> list[tuple[str, float]]:
+        collection = self._search_collection(embedding_model)
+        result = collection.query(
+            query_embeddings=[vector], n_results=k, include=["distances"]
+        )
+        ids, distances = result["ids"][0], result["distances"][0]
+        return [(i, max(0.0, min(1.0, 1.0 - d))) for i, d in zip(ids, distances)]
+
+    def _search_collection(self, embedding_model: str) -> Collection:
+        """The handle is opened (and the model checked) once; queries then skip SQLite lookups.
+        Restart the API after ingesting with --reset."""
+        cached = self._collection
+        if cached is None or cached[0] != embedding_model:
+            with self._client_lock:
+                collection = self.open_collection(embedding_model)
+                self._collection = (embedding_model, collection)
+            return collection
+        return cached[1]
 
     async def health(self) -> ComponentHealth:
         try:

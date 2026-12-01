@@ -54,3 +54,22 @@ def test_empty_neo4j_password_counts_as_not_configured(blank_settings):
     )
 
     assert not Neo4jClient(settings).is_configured
+
+
+def test_search_returns_similarity_and_reuses_the_collection(blank_settings):
+    import asyncio
+
+    store = ChromaStore(blank_settings)
+    coll = store.open_collection("m")
+    coll.upsert(ids=["a", "b"], embeddings=[[1.0, 0.0], [0.0, 1.0]])
+
+    fresh = ChromaStore(blank_settings)  # first search must not deadlock on the client lock
+    hits = asyncio.run(asyncio.wait_for(fresh.search("m", [1.0, 0.0], 5), timeout=10))
+    assert [h[0] for h in hits] == ["a", "b"]
+    assert hits[0][1] == 1.0 and hits[1][1] == 0.0
+
+    opened = []
+    real = fresh.open_collection
+    fresh.open_collection = lambda *a, **k: opened.append(1) or real(*a, **k)
+    asyncio.run(fresh.search("m", [1.0, 0.0], 5))
+    assert opened == []  # cached handle: no second lookup
