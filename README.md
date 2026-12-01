@@ -4,7 +4,7 @@
 
 *Wissen* is German for "knowledge". The name is a nod to Wissen Technologies and to the knowledge graph at the core of the engine.
 
-> **Status: planning.** No application code exists yet. Setup commands and project structure below describe the planned build. See the [development plan](docs/DEVELOPMENT_PLAN.md).
+> **Status: backend foundation done.** Configuration, data models and the Neo4j and ChromaDB connections work, and the health route reports both. Ingestion, retrieval, answering and the web app are not built yet. See the [development plan](docs/DEVELOPMENT_PLAN.md).
 
 ## The problem
 
@@ -18,29 +18,36 @@ WissenGraph stores those connections explicitly. It combines a hierarchical **Ne
 
 ## Features
 
-- **Hybrid anchor retrieval:** vector search plus exact name and alias matching finds the top 3 entry nodes.
+- **Intent routing:** greetings and off-topic messages get a short reply without running the graph pipeline.
+- **Hybrid retrieval:** vector search and BM25 keyword search, merged with Reciprocal Rank Fusion, find the top 3 entry nodes. Strong text matches also go into the answer context.
 - **Bounded multi-hop traversal:** 2–3 hops across dependency and trade-off edges, plus parent context.
 - **Grounded streaming answers:** tokens arrive live over Server-Sent Events, built from the retrieved subgraph and citing node IDs.
 - **Structured output:** a validated Pydantic payload with citations, related insights, subgraph and latency telemetry.
 - **Interactive React Flow graph:** only the retrieved subgraph, colored by hierarchy level, with labeled relationships and a detail drawer.
+- **Instant use:** works out of the box with the app's default key, within usage limits.
+- **Bring your own key (optional):** add an OpenRouter, NVIDIA, Anthropic (Claude) or OpenAI key and pick from a curated list of reasoning models.
 - **Benchmark:** retrieval Precision@K and multi-hop accuracy over a 15-question test suite.
 
 ## How it works
 
 ```
-User question
+User message
       │
       ▼
-1. Hybrid anchor retrieval      ChromaDB + keyword/alias match → top 3 nodes
+0. Intent routing               greeting / small talk → fixed reply
       │
       ▼
-2. Multi-hop graph expansion    Neo4j Cypher, 2–3 hops
+1. Hybrid anchor retrieval      embed query (API) → ChromaDB + BM25 keyword search
+      │                         off-topic (relevance check) → fixed reply
+      │                         relevant → fuse results → top 3 nodes
+      ▼
+2. Multi-hop graph expansion    Neo4j AuraDB, Cypher, 2–3 hops
       │
       ▼
 3. Subgraph assembly            rank, then split into citations and neighbors
       │
       ▼
-4. Grounded generation          hosted LLM through LiteLLM
+4. Grounded generation          LLM through LiteLLM (default: OpenRouter)
       │
       ├──► streamed tokens ───────► chat answer panel
       └──► structured payload ────► citations, insight cards, React Flow graph
@@ -71,13 +78,24 @@ User question
 
 | Layer | Technology | Role |
 |---|---|---|
-| Graph database | Neo4j Community Edition (Docker) | Hierarchical nodes and typed relationships |
-| Vector index | ChromaDB with its default local embedding model | Semantic anchor discovery |
+| Graph database | Neo4j AuraDB Free (managed cloud) | Hierarchical nodes and typed relationships |
+| Vector index | ChromaDB, stored locally | Semantic anchor discovery |
+| Embeddings | Google Gemini embedding model via `google-genai` | Vectors for both nodes and queries |
+| Keyword search | BM25 (`rank-bm25`) | Exact term matching |
 | Backend | Python, FastAPI, Pydantic | Retrieval, traversal, SSE streaming, schemas |
-| LLM access | LiteLLM with a hosted API | Provider chosen in `.env` |
+| Model access | LiteLLM; default through OpenRouter | Server default from `.env`; optional user key for answers |
 | Frontend | React, Vite, TypeScript, Tailwind CSS | Streaming Q&A interface |
 | Visualization | React Flow (`@xyflow/react`) | Interactive subgraph canvas |
 | Evaluation | Python (`eval.py`) | Latency, precision, recall, multi-hop accuracy |
+
+## API keys
+
+| Mode | What you do | What is used |
+|---|---|---|
+| Default | Nothing; just ask | The app's server-side key and model |
+| Your own key | Open settings, choose a provider, paste the key, select a model | Your key for answer generation |
+
+Your key is sent through the app's server to the provider with each request. The server is designed not to store or log it, and the browser forgets it on reload unless you choose to keep it for the tab. Embeddings always use the app's key.
 
 ## Project structure (planned)
 
@@ -85,7 +103,6 @@ User question
 WissenGraph/
 ├── README.md
 ├── docs/DEVELOPMENT_PLAN.md
-├── docker-compose.yml
 ├── .env.example
 ├── data/          knowledge_base.json, eval_questions.json
 ├── backend/       FastAPI app, ingest.py, eval.py, tests
@@ -96,23 +113,20 @@ WissenGraph/
 
 These commands will work once the build phases are complete.
 
-**Prerequisites:** Python 3.12, Node.js 24, Docker Desktop (running), and an API key for a hosted LLM provider.
+**Prerequisites:** Python 3.12, Node.js 24, a [Neo4j AuraDB Free](https://neo4j.com/product/auradb/) instance, and API keys for the embedding and answer models (one key if the same provider serves both).
 
 ```powershell
 # 1. Configure
-Copy-Item .env.example .env          # then set LLM_MODEL, the API key and NEO4J_PASSWORD
+Copy-Item .env.example .env          # then add the AuraDB credentials, model names and API keys
 
-# 2. Start Neo4j
-docker compose up -d
-
-# 3. Backend
+# 2. Backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r backend/requirements.txt
-python backend/ingest.py             # first run downloads the embedding model
+python backend/ingest.py             # validates data/knowledge_base.json, then fills both stores
 uvicorn app.main:app --reload --app-dir backend
 
-# 4. Frontend (second terminal)
+# 3. Frontend (second terminal)
 cd frontend
 npm install
 npm run dev
@@ -122,7 +136,7 @@ npm run dev
 |---|---|
 | Web app | http://localhost:5173 |
 | API docs | http://localhost:8000/docs |
-| Neo4j Browser | http://localhost:7474 |
+| Graph data | Neo4j Aura console |
 
 ## API (planned)
 
@@ -132,8 +146,12 @@ npm run dev
 | `POST` | `/api/query` | Ask a question; returns an SSE stream |
 | `GET` | `/api/nodes/{id}` | Node definition with incoming and outgoing edges |
 | `GET` | `/api/benchmark` | Latest evaluation results |
+| `GET` | `/api/providers` | Supported providers and the default model |
+| `POST` | `/api/models` | Check a user key and list approved models |
 
 Stream events, in order: `retrieval` → `token` (repeated) → `final`. An `error` event ends the stream if a stage fails.
+
+The final payload includes a `route`: `graph_rag`, `small_talk` or `off_topic`. The last two send only `token` and `final`.
 
 ## Evaluation
 
@@ -142,21 +160,27 @@ Stream events, in order: `retrieval` → `token` (repeated) → `final`. An `err
 | Precision@K | Share of the top K retrieved nodes that are expected for the question |
 | Recall@K | Share of expected nodes found in the top K |
 | Multi-hop accuracy | Share of questions whose full expected edge path appears in the subgraph |
+| Routing accuracy | Share of sample messages sent to the expected route |
 | Latency | Time spent in each pipeline stage |
 
-No results yet. Latency design targets are about 25 ms for vector search, 40 ms for graph traversal and 450 ms for LLM generation. These are goals, not measurements; hosted LLM time depends on the provider, model and answer length.
+No results yet. Latency design targets are about 25 ms for vector search, 40 ms for graph traversal and 450 ms for LLM generation. These are goals, not measurements. Query embedding, AuraDB and the LLM are all network calls, so actual times depend on the providers, region and answer length.
 
 ## Limitations
 
 - Answers are only as good as the curated dataset.
+- Each question is handled on its own; follow-ups that rely on chat history are not supported.
+- The relevance check can misjudge ambiguous messages.
 - Grounding and citation checks reduce unsupported claims but cannot rule them out.
+- An internet connection is required. AuraDB Free pauses when idle and must then be resumed from the Aura console.
+- Embedding and answer APIs have rate limits and may incur costs.
 
 ## Roadmap
 
-- [ ] Scaffold, Docker and data models
+- [x] Scaffold, AuraDB connection and data models
 - [ ] Dataset and dual-index ingestion
-- [ ] Hybrid retrieval and graph traversal
+- [ ] Intent routing, hybrid retrieval and graph traversal
 - [ ] LLM streaming API
 - [ ] React and React Flow interface
+- [ ] Bring-your-own-key settings and model dropdown
 - [ ] 15-question benchmark
 - [ ] Tests, error handling and setup check

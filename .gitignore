@@ -1,0 +1,23 @@
+# Secrets
+.env
+.env.*
+!.env.example
+Neo4j-*.txt
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local vector store
+.chroma/
+
+# Frontend
+node_modules/
+dist/
+
+# Editor and OS
+.vscode/
+.DS_Store
+Thumbs.db
