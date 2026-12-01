@@ -16,6 +16,11 @@ logger = logging.getLogger(__name__)
 # "+s" schemes verify the server with the operating system's CA store, which on some
 # Windows machines lacks the authority AuraDB's certificate chains to. Switching to the
 # plain scheme with an explicit CA bundle keeps full certificate verification.
+# AuraDB and the network path to it drop idle connections. Retire pooled connections early and
+# test any that sat idle before reusing them, so a query never starts on a dead socket.
+MAX_CONNECTION_LIFETIME_SECONDS = 240
+LIVENESS_CHECK_SECONDS = 20
+
 _SECURE_SCHEMES = {"neo4j+s://": "neo4j://", "bolt+s://": "bolt://"}
 
 
@@ -52,6 +57,8 @@ class Neo4jClient:
                 uri,
                 auth=(s.neo4j_username, s.neo4j_password.get_secret_value()),
                 connection_timeout=s.neo4j_timeout_seconds,
+                max_connection_lifetime=MAX_CONNECTION_LIFETIME_SECONDS,
+                liveness_check_timeout=LIVENESS_CHECK_SECONDS,
                 **options,
             )
         return self._driver

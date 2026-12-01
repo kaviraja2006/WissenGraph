@@ -34,7 +34,7 @@ class FakeEmbedder:
     def __init__(self):
         self.calls = []
 
-    async def embed_documents(self, texts):
+    async def embed_documents(self, texts, patient=False):
         self.calls.append(list(texts))
         return [[float(i), 1.0, 0.0] for i, _ in enumerate(texts)]
 
@@ -64,7 +64,7 @@ def test_rerun_only_embeds_what_changed(blank_settings):
 
 
 class FailingEmbedder(FakeEmbedder):
-    async def embed_documents(self, texts):
+    async def embed_documents(self, texts, patient=False):
         raise EmbeddingError("boom")
 
 

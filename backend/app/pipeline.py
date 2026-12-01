@@ -176,6 +176,21 @@ def _final(response: GraphRAGResponse) -> Event:
 async def run_query(
     question: str, max_hops: int, deps: Deps, target: LLMTarget | None
 ) -> AsyncIterator[Event]:
+    """The query stream. A failure nobody planned for still ends in a readable `error` event
+    (details go to the server log), so the browser never just sees a dropped connection."""
+    inner = _run_query(question, max_hops, deps, target)
+    try:
+        async with aclosing(inner):
+            async for event in inner:
+                yield event
+    except Exception:  # cancellation and generator exit are BaseExceptions and pass through
+        logger.exception("Unexpected failure while answering")
+        yield _error("server", "Something went wrong on the server. Please try again.")
+
+
+async def _run_query(
+    question: str, max_hops: int, deps: Deps, target: LLMTarget | None
+) -> AsyncIterator[Event]:
     """retrieval -> token* -> final, or an error event at the point of failure.
 
     Whatever was already sent stays valid: if the model fails, the graph has been shown.

@@ -1,6 +1,7 @@
 """Embeddings through the Google Gen AI SDK (the server's own key, never a user's)."""
 
 import asyncio
+import re
 import logging
 import random
 from typing import Any
@@ -14,6 +15,9 @@ logger = logging.getLogger(__name__)
 
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 4
+# Ingestion is a one-off that can wait out a per-minute quota; a user's question cannot.
+PATIENT_ATTEMPTS = 7
+PATIENT_RATE_LIMIT_DELAYS = (5, 10, 20, 40, 60, 60)  # seconds before retry 1, 2, ...
 
 
 class EmbeddingError(RuntimeError):
@@ -62,8 +66,9 @@ class Embedder:
         # (cosine 1.0) with RETRIEVAL_QUERY, RETRIEVAL_DOCUMENT or no task type.
         return (await self.embed_documents([text]))[0]
 
-    async def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        """Embed texts in batches, keeping the input order."""
+    async def embed_documents(self, texts: list[str], patient: bool = False) -> list[list[float]]:
+        """Embed texts in batches, keeping the input order. `patient` waits much longer on a
+        rate limit (for ingestion); the default fails within a few seconds (for live queries)."""
         if not texts:
             return []
         if any(not t.strip() for t in texts):
@@ -72,35 +77,42 @@ class Embedder:
         vectors: list[list[float]] = []
         for start in range(0, len(texts), self._batch_size):
             batch = texts[start : start + self._batch_size]
-            vectors.extend(await self._embed_batch(batch))
+            vectors.extend(await self._embed_batch(batch, patient))
         return vectors
 
-    async def _embed_batch(self, batch: list[str]) -> list[list[float]]:
+    async def _embed_batch(self, batch: list[str], patient: bool = False) -> list[list[float]]:
         client = self._get_client()
         # gemini-embedding-2 is multimodal: a plain list of strings is merged into ONE
         # embedding. Wrapping each text in its own Content returns one vector per text.
         contents = [types.Content(parts=[types.Part(text=text)]) for text in batch]
-        for attempt in range(1, MAX_ATTEMPTS + 1):
+        attempts = PATIENT_ATTEMPTS if patient else MAX_ATTEMPTS
+        for attempt in range(1, attempts + 1):
             try:
                 result = await client.aio.models.embed_content(
                     model=self.model, contents=contents
                 )
             except errors.APIError as exc:
-                if exc.code in RETRYABLE_STATUS and attempt < MAX_ATTEMPTS:
-                    delay = _backoff(attempt)
+                if exc.code == 429 and (daily := daily_quota_message(exc)):
+                    raise EmbeddingError(daily) from None  # no point waiting out a daily limit
+                if exc.code in RETRYABLE_STATUS and attempt < attempts:
+                    delay = (
+                        PATIENT_RATE_LIMIT_DELAYS[min(attempt, len(PATIENT_RATE_LIMIT_DELAYS)) - 1]
+                        if patient and exc.code == 429
+                        else _backoff(attempt)
+                    )
                     logger.warning(
                         "Embedding request returned %s; retry %d/%d in %.1fs",
-                        exc.code, attempt, MAX_ATTEMPTS - 1, delay,
+                        exc.code, attempt, attempts - 1, delay,
                     )
                     await asyncio.sleep(delay)
                     continue
-                raise EmbeddingError(_describe(exc.code)) from None
+                raise EmbeddingError(_describe(exc.code, patient)) from None
             except (TimeoutError, OSError) as exc:
-                if attempt < MAX_ATTEMPTS:
+                if attempt < attempts:
                     delay = _backoff(attempt)
                     logger.warning(
                         "Embedding request failed (%s); retry %d/%d in %.1fs",
-                        type(exc).__name__, attempt, MAX_ATTEMPTS - 1, delay,
+                        type(exc).__name__, attempt, attempts - 1, delay,
                     )
                     await asyncio.sleep(delay)
                     continue
@@ -109,6 +121,24 @@ class Embedder:
                 ) from None
             return _vectors(result, expected=len(batch))
         raise EmbeddingError("Embedding failed")  # pragma: no cover
+
+
+_PER_DAY = re.compile(r"per\s*day|PerDay", re.IGNORECASE)
+_RETRY_IN = re.compile(r"retry in\s+((?:\d+h)?(?:\d+m)?(?:[\d.]+s)?)", re.IGNORECASE)
+
+
+def daily_quota_message(exc: Exception) -> str | None:
+    """If a 429 is the per-day quota, waiting a few seconds cannot help: say so, with the
+    provider's own reset time when it gives one. Only the quota text is read, never the key."""
+    text = str(exc)
+    if not _PER_DAY.search(text):
+        return None
+    when = _RETRY_IN.search(text)
+    reset = ""
+    if when and when.group(1):
+        parts = re.findall(r"(\d+)([hm])", when.group(1))
+        reset = " (resets in about " + " ".join(f"{n}{u}" for n, u in parts) + ")" if parts else ""
+    return f"The embedding API's daily quota is used up{reset}. Try again later, or use a key with a higher limit"
 
 
 def _backoff(attempt: int) -> float:
@@ -126,11 +156,16 @@ def _vectors(result: Any, expected: int) -> list[list[float]]:
     return vectors
 
 
-def _describe(code: int | None) -> str:
+def _describe(code: int | None, patient: bool = False) -> str:
     if code in (401, 403):
         return "The embedding API key was rejected: check EMBEDDING_API_KEY"
     if code == 404:
         return "Embedding model not found: check EMBEDDING_MODEL"
     if code == 429:
+        if patient:
+            return (
+                "Embedding rate limit still reached after waiting. Try again in a few minutes; "
+                "if it keeps happening, your embedding quota for the day may be used up"
+            )
         return "Embedding rate limit reached: try again shortly"
     return f"Embedding service error (HTTP {code})"

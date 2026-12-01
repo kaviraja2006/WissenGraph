@@ -108,3 +108,24 @@ def test_expand_rejects_a_bad_hop_count_before_touching_the_database():
     with pytest.raises(ValueError):
         asyncio.run(expand(neo4j, ["pat-a"], max_hops=5))
     assert neo4j.calls == []
+
+
+def test_a_dropped_connection_is_retried_once_and_a_second_failure_is_raised():
+    from neo4j.exceptions import SessionExpired
+
+    class Flaky:
+        def __init__(self, failures):
+            self.failures, self.attempts = failures, 0
+
+        def session(self):
+            self.attempts += 1
+            if self.attempts <= self.failures:
+                raise SessionExpired("defunct connection")
+            return FakeSession([], [])
+
+    ok = Flaky(1)
+    assert asyncio.run(expand(ok, ["pat-a"], 2)).paths is not None and ok.attempts == 2
+    bad = Flaky(2)
+    with pytest.raises(SessionExpired):
+        asyncio.run(expand(bad, ["pat-a"], 2))
+    assert bad.attempts == 2
