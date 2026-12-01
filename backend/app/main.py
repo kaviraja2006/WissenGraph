@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request, Response, status
 from app.config import get_settings
 from app.db.chroma_client import ChromaStore
 from app.db.neo4j_client import Neo4jClient
+from app.llm.embed import Embedder
 from app.models import HealthResponse
 
 
@@ -17,10 +18,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     app.state.neo4j = Neo4jClient(settings)
     app.state.chroma = ChromaStore(settings)
+    app.state.embedder = Embedder(settings)
     try:
         yield
     finally:
         await app.state.neo4j.close()
+        await app.state.embedder.aclose()
 
 
 app = FastAPI(title="WissenGraph API", version="0.1.0", lifespan=lifespan)
