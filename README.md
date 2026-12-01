@@ -4,7 +4,7 @@
 
 *Wissen* is German for "knowledge". The name is a nod to Wissen Technologies and to the knowledge graph at the core of the engine.
 
-> **Status: phases 1–4 done.** The backend works end to end: the 92-node, 155-edge knowledge base is loaded into Neo4j AuraDB and ChromaDB, and `POST /api/query` streams retrieval, a cited answer and timings. The web app is not built yet. See the [development plan](docs/DEVELOPMENT_PLAN.md).
+> **Status: all eight phases done.** The backend streams retrieval, a cited answer and timings from `POST /api/query`, and the web app (`frontend/`) shows the answer, sources, related insights, telemetry and the retrieved subgraph in React Flow. Users can add their own OpenRouter, NVIDIA, Anthropic or OpenAI key and pick an approved model (`data/model_catalog.json`). The Benchmark tab shows retrieval and routing scores from `python backend/eval.py`. Run it with `uvicorn app.main:app` in `backend/` and `npm install && npm run dev` in `frontend/` (open http://localhost:5173). See the [development plan](docs/DEVELOPMENT_PLAN.md).
 
 ## The problem
 
@@ -84,9 +84,10 @@ User message
 | Keyword search | BM25 (`rank-bm25`) | Exact term matching |
 | Backend | Python, FastAPI, Pydantic | Retrieval, traversal, SSE streaming, schemas |
 | Model access | LiteLLM; default through OpenRouter | Server default from `.env`; optional user key for answers |
-| Frontend | React, Vite, TypeScript, Tailwind CSS | Streaming Q&A interface |
+| Frontend | React, Vite, TypeScript (plain CSS) | Streaming Q&A interface |
 | Visualization | React Flow (`@xyflow/react`) | Interactive subgraph canvas |
 | Evaluation | Python (`eval.py`) | Latency, precision, recall, multi-hop accuracy |
+| Tests | pytest, Vitest | Backend logic and the browser's stream reader |
 
 ## API keys
 
@@ -97,21 +98,27 @@ User message
 
 Your key is sent through the app's server to the provider with each request. The server is designed not to store or log it, and the browser forgets it on reload unless you choose to keep it for the tab. Embeddings always use the app's key.
 
-## Project structure (planned)
+## Project structure
 
 ```
 WissenGraph/
 ├── README.md
 ├── docs/DEVELOPMENT_PLAN.md
-├── .env.example
-├── data/          knowledge_base.json, eval_questions.json
-├── backend/       FastAPI app, ingest.py, eval.py, tests
-└── frontend/      React + Vite app
+├── .env.example           settings template (copy to .env)
+├── data/                  knowledge_base.json, eval_questions.json, routing_cases.json,
+│                          model_catalog.json, benchmark_results.json (written by eval.py)
+├── backend/
+│   ├── app/               FastAPI app: retrieval/, llm/, db/, pipeline, API routes
+│   ├── ingest.py          loads the knowledge base into Neo4j and ChromaDB
+│   ├── check_setup.py     checks this machine is ready and says how to fix what is not
+│   ├── search.py          try retrieval from the command line
+│   ├── eval.py            runs the benchmark
+│   ├── routing_check.py   checks intent routing and suggests a threshold
+│   └── tests/             pytest
+└── frontend/              React + Vite app (src/, Vitest tests next to the code)
 ```
 
-## Getting started (planned)
-
-These commands will work once the build phases are complete.
+## Getting started
 
 **Prerequisites:** Python 3.12, Node.js 24, a [Neo4j AuraDB Free](https://neo4j.com/product/auradb/) instance, and API keys for the embedding and answer models (one key if the same provider serves both).
 
@@ -124,7 +131,8 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r backend/requirements.txt
 python backend/ingest.py             # validates data/knowledge_base.json, then fills both stores
-uvicorn app.main:app --reload --app-dir backend
+python backend/check_setup.py        # confirms everything is in place; tells you how to fix what is not
+uvicorn app.main:app --app-dir backend
 
 # 3. Frontend (second terminal)
 cd frontend
@@ -132,13 +140,40 @@ npm install
 npm run dev
 ```
 
+On macOS or Linux use `cp .env.example .env` and `source .venv/bin/activate`.
+
 | Service | Address |
 |---|---|
 | Web app | http://localhost:5173 |
 | API docs | http://localhost:8000/docs |
 | Graph data | Neo4j Aura console |
 
-## API (planned)
+Restart the API after re-ingesting: it builds its keyword index from the knowledge base file at startup.
+
+**Run the tests**
+
+```powershell
+cd backend; pytest                   # backend
+cd ../frontend; npm test             # stream reader and answer rendering
+python backend/eval.py               # the benchmark (about 50 embedding calls; --with-llm adds 15 answers)
+```
+
+## Troubleshooting
+
+Run `python backend/check_setup.py` first: it names the problem and the fix. The common ones:
+
+| Symptom | Cause and fix |
+|---|---|
+| Banner: "The server is not reachable" | The API is not running. Start it with `uvicorn app.main:app --app-dir backend`, then press "Check again" |
+| Banner or error mentions the graph database | AuraDB Free pauses when idle. Resume the instance in the Aura console |
+| "Embedding rate limit reached" | A per-minute limit. The app already retries; wait a minute and try again |
+| "The embedding API's daily quota is used up" | The free tier allows about 1000 embedding requests a day, and every node counts when you run `ingest.py` and every question counts at query time. It resets daily (the message says when). Wait, or use a key with a higher limit. The benchmark and `check_setup.py` use the quota too |
+| "Too many requests" (429) | The per-minute or daily limit for the default key. Wait, or add your own key in the model settings |
+| Search results feel stale after editing `knowledge_base.json` | Run `python backend/ingest.py` (only changed nodes are re-embedded), then restart the API |
+| "The collection was built with embedding model ..." | `EMBEDDING_MODEL` changed. Run `python backend/ingest.py --reset` |
+| Slow installs or lock errors on `node_modules`, `.venv` or `.chroma` | OneDrive is syncing them. Exclude those folders from sync, or move the project out of OneDrive |
+
+## API
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -149,7 +184,7 @@ npm run dev
 | `GET` | `/api/providers` | Supported providers and the default model |
 | `POST` | `/api/models` | Check a user key and list approved models |
 
-Stream events, in order: `retrieval` → `token` (repeated) → `final`. An `error` event ends the stream if a stage fails.
+Stream events, in order: `retrieval` → `token` (repeated) → `final`. An `error` event ends the stream if a stage fails; what was already sent stays valid, so a model failure still leaves the graph on screen. Unexpected server failures also arrive as an `error` event (stage `server`) with details only in the server log.
 
 The final payload includes a `route`: `graph_rag`, `small_talk` or `off_topic`. The last two send only `token` and `final`.
 
@@ -163,7 +198,19 @@ The final payload includes a `route`: `graph_rag`, `small_talk` or `off_topic`. 
 | Routing accuracy | Share of sample messages sent to the expected route |
 | Latency | Time spent in each pipeline stage |
 
-No results yet. Latency design targets are about 25 ms for vector search, 40 ms for graph traversal and 450 ms for LLM generation. These are goals, not measurements. Query embedding, AuraDB and the LLM are all network calls, so actual times depend on the providers, region and answer length.
+Measured with `python backend/eval.py` (15 questions in `data/eval_questions.json`, 2 hops, 34 routing cases; results in `data/benchmark_results.json` and the Benchmark tab). The expected answers were written from the knowledge graph before any tuning.
+
+| Result | Value |
+|---|---|
+| Precision@5 | 63% (the ceiling is 65%, because some questions expect fewer than 5 nodes) |
+| Recall@5 | 95% |
+| Multi-hop accuracy | 100% (14 questions with a chain of 2 or more edges) |
+| Edge recall | 100% |
+| Routing accuracy | 100% (34 of 34; no in-scope question turned away) |
+
+Median latency per stage, retrieval only: embedding 543 ms, vector search 2 ms, keyword search 1 ms, graph traversal 204 ms, ranking under 1 ms, 747 ms in total. Generation latency and citation validity are measured with `--with-llm`, which has not been run yet. The design targets of about 25 ms for vector search and 40 ms for graph traversal are met for vector search but not for the AuraDB walk, which is dominated by the network round trip.
+
+Two questions have an expected node outside the top 5. The clearest case is the one about queue-based load leveling, where the overlapping Event-Driven Message Queues pattern ranks first. That points at the knowledge base (overlapping messaging concepts), not at the ranking weights. With only 15 questions, treat the scores as a sanity check, not a promise about new questions.
 
 ## Limitations
 
@@ -180,7 +227,7 @@ No results yet. Latency design targets are about 25 ms for vector search, 40 ms 
 - [x] Dataset and dual-index ingestion
 - [x] Intent routing, hybrid retrieval and graph traversal
 - [x] LLM streaming API
-- [ ] React and React Flow interface
-- [ ] Bring-your-own-key settings and model dropdown
-- [ ] 15-question benchmark
-- [ ] Tests, error handling and setup check
+- [x] React and React Flow interface
+- [x] Bring-your-own-key settings and model dropdown
+- [x] 15-question benchmark
+- [x] Tests, error handling and setup check
