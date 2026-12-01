@@ -76,6 +76,17 @@ class ModelListRequest(BaseModel):
     provider: Provider
 
 
+class ProviderOut(BaseModel):
+    id: Provider
+    label: str
+    key_hint: str
+
+
+class ProvidersResponse(BaseModel):
+    providers: list[ProviderOut]
+    default_model: str | None = None  # display name only; the server's key is never exposed
+
+
 class ModelOption(BaseModel):
     id: str
     label: str

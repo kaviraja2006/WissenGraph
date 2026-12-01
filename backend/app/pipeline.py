@@ -209,7 +209,8 @@ async def run_query(
         async with aclosing(
             stream_tokens(
                 question, result.subgraph, target, s.max_output_tokens,
-                s.llm_timeout_seconds, s.llm_num_retries, s.llm_reasoning_effort,
+                s.llm_timeout_seconds, s.llm_num_retries,
+                s.llm_reasoning_effort if target.source == "default" else None,
                 s.llm_temperature, result.chains,
             )
         ) as tokens:

@@ -15,7 +15,23 @@ from app.kb import KnowledgeBaseError, load_knowledge_base
 from app.limits import LimitExceeded, UsageLimiter
 from app.llm.embed import Embedder
 from app.llm.generate import LLMTarget
-from app.models import HealthResponse, QueryRequest
+from app.llm.providers import (
+    PROVIDERS,
+    ProviderError,
+    is_approved,
+    make_client,
+    normalize_key,
+    target_model,
+    verified_models,
+)
+from app.models import (
+    HealthResponse,
+    ModelListRequest,
+    ModelOption,
+    ProviderOut,
+    ProvidersResponse,
+    QueryRequest,
+)
 from app.pipeline import Deps, run_query
 from app.retrieval import router
 from app.retrieval.keyword import KnowledgeIndex
@@ -41,6 +57,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if app.state.index is not None
         else None
     )
+    app.state.http = make_client()  # shared by /api/models so provider connections are reused
     app.state.limiter = UsageLimiter(settings.rate_limit_per_minute, settings.daily_request_limit)
     warmup = asyncio.create_task(_warm_up(app, settings))
     try:
@@ -50,6 +67,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await asyncio.gather(warmup, return_exceptions=True)
         await app.state.neo4j.close()
         await app.state.embedder.aclose()
+        await app.state.http.aclose()
 
 
 async def _warm_up(app: FastAPI, settings) -> None:
@@ -89,6 +107,48 @@ async def health(request: Request, response: Response) -> HealthResponse:
     )
 
 
+def _settings(request: Request):
+    """The same settings the query route uses: the loaded deps' copy when there is one."""
+    deps = request.app.state.deps
+    return deps.settings if deps else get_settings()
+
+
+def _acquire(request: Request, uses_default_key: bool) -> None:
+    client_id = request.client.host if request.client else "unknown"
+    try:
+        request.app.state.limiter.acquire(client_id, uses_default_key=uses_default_key)
+    except LimitExceeded as exc:
+        raise HTTPException(
+            429, exc.message, headers={"Retry-After": str(exc.retry_after)}
+        ) from None
+
+
+@app.get("/api/providers", response_model=ProvidersResponse)
+async def providers(request: Request) -> ProvidersResponse:
+    model = _settings(request).default_llm_model
+    return ProvidersResponse(
+        providers=[ProviderOut(id=p.id, label=p.label, key_hint=p.key_hint) for p in PROVIDERS.values()],
+        # "openrouter/vendor/model" -> "vendor/model"
+        default_model=model.split("/", 1)[1] if model and "/" in model else model,
+    )
+
+
+@app.post("/api/models", response_model=list[ModelOption])
+async def models(
+    body: ModelListRequest,
+    request: Request,
+    x_llm_api_key: str | None = Header(default=None),
+) -> list[ModelOption]:
+    """Check a user's key with their provider and return the approved models it can use."""
+    if not (x_llm_api_key or "").strip():
+        raise HTTPException(422, "Enter an API key first.")
+    _acquire(request, uses_default_key=False)  # each call reaches out to a provider
+    try:
+        return await verified_models(body.provider, x_llm_api_key, request.app.state.http)
+    except ProviderError as exc:
+        raise HTTPException(exc.status, exc.message) from None
+
+
 @app.post("/api/query")
 async def query(
     body: QueryRequest,
@@ -97,7 +157,7 @@ async def query(
 ) -> StreamingResponse:
     """Streams `retrieval`, then `token` events, then `final` (or `error`) as SSE."""
     state = request.app.state
-    settings = state.deps.settings if state.deps else get_settings()
+    settings = _settings(request)
 
     if state.deps is None:
         raise HTTPException(503, "The knowledge base could not be loaded on the server.")
@@ -105,30 +165,40 @@ async def query(
         raise HTTPException(
             422, f"The question is too long (limit {settings.max_question_chars} characters)."
         )
-    if x_llm_api_key:
-        raise HTTPException(501, "Using your own API key is not available yet.")
-    if body.provider or body.model:
+    user_key = None
+    if (x_llm_api_key or "").strip():
+        try:
+            user_key = normalize_key(x_llm_api_key)
+        except ProviderError as exc:
+            raise HTTPException(exc.status, exc.message) from None
+    if user_key:
+        if not (body.provider and body.model):
+            raise HTTPException(422, "Choose a provider and a model to use your own API key.")
+        if not is_approved(body.provider, body.model):
+            raise HTTPException(422, "That model is not on the approved list for this provider.")
+    elif body.provider or body.model:
         raise HTTPException(
             422, "provider and model can only be sent together with your own API key."
         )
 
-    # Greetings and the like make no API call, so they are not counted.
+    # Greetings and the like make no API call, so they are not counted. Embeddings always use
+    # the server's key, so the per-minute limit applies in both modes; the daily total only
+    # to answers written with the default key.
     if router.check_rules(body.question) is None:
-        client_id = request.client.host if request.client else "unknown"
-        try:
-            state.limiter.acquire(client_id, uses_default_key=True)
-        except LimitExceeded as exc:
-            raise HTTPException(
-                429, exc.message, headers={"Retry-After": str(exc.retry_after)}
-            ) from None
+        _acquire(request, uses_default_key=user_key is None)
 
-    target = None
-    if settings.default_llm_model and settings.default_llm_api_key:
+    if user_key:
         target = LLMTarget(
-            model=settings.default_llm_model,
-            api_key=settings.default_llm_api_key.get_secret_value(),
-            source="default",
+            model=target_model(body.provider, body.model), api_key=user_key, source="user"
         )
+    else:
+        target = None
+        if settings.default_llm_model and settings.default_llm_api_key:
+            target = LLMTarget(
+                model=settings.default_llm_model,
+                api_key=settings.default_llm_api_key.get_secret_value(),
+                source="default",
+            )
 
     events = run_query(body.question, body.max_hops, state.deps, target)
     return StreamingResponse(
