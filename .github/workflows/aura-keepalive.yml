@@ -1,0 +1,38 @@
+name: AuraDB keep-alive
+
+# AuraDB Free pauses an instance after about 72 hours without activity. A daily write keeps it
+# awake with a wide safety margin, even when the deployed API itself sleeps on a free host.
+on:
+  schedule:
+    - cron: "0 3 * * *"   # every day at 03:00 UTC
+  workflow_dispatch:       # run it by hand from the Actions tab to test
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aura-keepalive
+  cancel-in-progress: false
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Only what keep_alive.py imports (the same pins as backend/requirements.txt).
+      - name: Install dependencies
+        run: pip install "neo4j==6.4.1" "certifi==2026.11.20" "pydantic==2.14.4" "pydantic-settings==2.16.3"
+
+      - name: Write to AuraDB
+        run: python backend/keep_alive.py
+        env:
+          NEO4J_URI: ${{ secrets.NEO4J_URI }}
+          NEO4J_USERNAME: ${{ secrets.NEO4J_USERNAME }}
+          NEO4J_PASSWORD: ${{ secrets.NEO4J_PASSWORD }}
+          NEO4J_DATABASE: ${{ secrets.NEO4J_DATABASE }}

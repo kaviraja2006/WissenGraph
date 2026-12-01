@@ -21,6 +21,11 @@ logger = logging.getLogger(__name__)
 MAX_CONNECTION_LIFETIME_SECONDS = 240
 LIVENESS_CHECK_SECONDS = 20
 
+# AuraDB Free pauses an instance after about 72 hours without activity, and (per Neo4j's
+# documentation for the free tier) only a write counts. This writes and deletes a throwaway
+# node with its own label, so it leaves nothing behind and never touches :Concept data.
+KEEP_ALIVE_QUERY = "CREATE (k:KeepAlive {ts: timestamp()}) DELETE k"
+
 _SECURE_SCHEMES = {"neo4j+s://": "neo4j://", "bolt+s://": "bolt://"}
 
 
@@ -94,7 +99,26 @@ class Neo4jClient:
         logger.warning(detail, exc_info=True)
         return ComponentHealth(status="error", detail=detail)
 
+    async def keep_alive(self) -> None:
+        """Run a tiny write so AuraDB Free does not pause the instance for inactivity."""
+        if not self.is_configured:
+            raise RuntimeError("Neo4j credentials are missing from .env")
+        async with self.session() as session:
+            result = await session.run(KEEP_ALIVE_QUERY)
+            await result.consume()  # make sure the write has finished
+
     async def close(self) -> None:
         if self._driver is not None:
             await self._driver.close()
             self._driver = None
+
+
+async def keep_alive_loop(client: Neo4jClient, interval_seconds: float) -> None:
+    """Call keep_alive() every interval until cancelled. A failure is logged and the loop
+    carries on, so a brief outage never stops the keep-alive or the server."""
+    while True:
+        await asyncio.sleep(interval_seconds)
+        try:
+            await client.keep_alive()
+        except Exception as exc:  # only the type is logged: the message may hold the URI
+            logger.warning("AuraDB keep-alive failed (%s)", type(exc).__name__)

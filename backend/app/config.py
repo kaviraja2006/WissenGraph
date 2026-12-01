@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     neo4j_password: SecretStr | None = None
     neo4j_database: str | None = None
     neo4j_timeout_seconds: float = 10.0
+    # Opt-in: keep a free AuraDB instance awake from inside the API. Only useful on a host that
+    # stays running; the scheduled GitHub workflow works wherever the API sleeps.
+    enable_neo4j_keepalive: bool = False
+    neo4j_keepalive_hours: float = 24.0
 
     # ChromaDB (local)
     chroma_path: Path = BACKEND_DIR / ".chroma"

@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 
 from app.config import ROOT_DIR, get_settings
 from app.db.chroma_client import ChromaStore
-from app.db.neo4j_client import Neo4jClient
+from app.db.neo4j_client import Neo4jClient, keep_alive_loop
 from app.kb import KnowledgeBaseError, load_knowledge_base
 from app.limits import LimitExceeded, UsageLimiter
 from app.llm.embed import Embedder
@@ -64,11 +64,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.http = make_client()  # shared by /api/models so provider connections are reused
     app.state.limiter = UsageLimiter(settings.rate_limit_per_minute, settings.daily_request_limit)
     warmup = asyncio.create_task(_warm_up(app, settings))
+    background = [warmup]
+    if settings.enable_neo4j_keepalive and app.state.neo4j.is_configured:
+        interval = max(60.0, settings.neo4j_keepalive_hours * 3600)  # never hammer the database
+        background.append(asyncio.create_task(keep_alive_loop(app.state.neo4j, interval)))
     try:
         yield
     finally:
-        warmup.cancel()
-        await asyncio.gather(warmup, return_exceptions=True)
+        for task in background:
+            task.cancel()
+        await asyncio.gather(*background, return_exceptions=True)
         await app.state.neo4j.close()
         await app.state.embedder.aclose()
         await app.state.http.aclose()
