@@ -1,6 +1,7 @@
 """FastAPI application."""
 
 import asyncio
+import json
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -8,7 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Header, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
 
-from app.config import get_settings
+from app.config import ROOT_DIR, get_settings
 from app.db.chroma_client import ChromaStore
 from app.db.neo4j_client import Neo4jClient
 from app.kb import KnowledgeBaseError, load_knowledge_base
@@ -38,6 +39,8 @@ from app.retrieval.keyword import KnowledgeIndex
 from app.sse import sse_stream
 
 logger = logging.getLogger(__name__)
+
+BENCHMARK_PATH = ROOT_DIR / "data" / "benchmark_results.json"
 
 
 @asynccontextmanager
@@ -131,6 +134,20 @@ async def providers(request: Request) -> ProvidersResponse:
         # "openrouter/vendor/model" -> "vendor/model"
         default_model=model.split("/", 1)[1] if model and "/" in model else model,
     )
+
+
+@app.get("/api/benchmark")
+async def benchmark() -> dict:
+    """The last results written by `python backend/eval.py`."""
+    try:
+        return await asyncio.to_thread(lambda: json.loads(BENCHMARK_PATH.read_text(encoding="utf-8")))
+    except FileNotFoundError:
+        raise HTTPException(
+            404, "No benchmark results yet. Run `python backend/eval.py` to create them."
+        ) from None
+    except (OSError, ValueError):
+        logger.warning("Benchmark results unreadable", exc_info=True)
+        raise HTTPException(500, "The benchmark results file could not be read.") from None
 
 
 @app.post("/api/models", response_model=list[ModelOption])
