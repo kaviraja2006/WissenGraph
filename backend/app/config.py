@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -64,6 +64,22 @@ class Settings(BaseSettings):
             "ALTERNATIVE_TO": 0.7,
         }
     )
+
+    @field_validator("edge_weights")
+    @classmethod
+    def weights_in_range(cls, value: dict[str, float]) -> dict[str, float]:
+        """Scores must stay in 0..1, so no weight may exceed 1."""
+        for name, weight in value.items():
+            if not 0 <= weight <= 1:
+                raise ValueError(f"edge weight {name}={weight} must be between 0 and 1")
+        return value
+
+    @field_validator("hop_decay")
+    @classmethod
+    def decay_in_range(cls, value: float) -> float:
+        if not 0 < value <= 1:
+            raise ValueError("hop_decay must be above 0 and at most 1")
+        return value
 
 
 @lru_cache

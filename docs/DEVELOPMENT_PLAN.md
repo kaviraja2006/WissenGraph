@@ -225,6 +225,17 @@ Add it only if testing shows ambiguous messages slipping through. A small LLM ca
 - **Reciprocal Rank Fusion** merges the lists: `score = Σ 1 / (60 + rank)`. Scores are divided by the top score for ranking and display.
 - The top 3 become anchors. The top 5 fused matches are **always included** in the prompt and subgraph, even if the graph walk does not reach them. They count toward the 12-node cap.
 - If the embedding call fails, return an `error` event naming that stage.
+- **Exact names are guaranteed a place (built in phase 3).** Nodes the message names by title or alias take up to 2 of the 3 anchor places and are always in the text-match set, so "Kafka" anchors on Message Broker even though its fused rank is low. A name that sits inside a longer matched name is dropped ("message queue broker" does not also match "message queue"). Names under 3 characters are ignored.
+
+### Phase 3 results (built and checked live)
+
+- **Code:** `retrieval/router.py`, `keyword.py`, `anchors.py`, `expand.py`, `rank.py`, plus `pipeline.py` (`run_retrieval`: routing and retrieval only; generation joins it in phase 4). `ChromaStore.search` returns `(node_id, similarity)`. The keyword index is built in `main.py`'s lifespan.
+- **Tools:** `python backend/search.py "<question>"` prints the route, subgraph, insights and timings. `python backend/routing_check.py` runs `data/routing_cases.json` and reports the score bands.
+- **`RELEVANCE_THRESHOLD`:** 34 routing cases, all routed as expected at 0.68. Off-topic and emotional messages scored up to 0.602; on-topic questions without a title match scored at least 0.755. The default 0.68 is built in, so `.env` can stay empty. Re-run `routing_check.py` after changing the embedding model or the dataset.
+- **Sample question** (section 9) returns anchors Event Sourcing, Eventual Consistency and Query Read Lag, and Message Broker (via "Kafka"); primary nodes CQRS, Materialized View and Append-Only Event Store; parent domains as context. Retrieval took about 3 s, mostly the embedding call and the AuraDB round trip.
+- **Context nodes** (parent domains) are added before neighbors when the 12-node cap is tight, and carry score 0.
+- `NeighborInsight.connected_to` holds the **node id** of the primary node, so the UI can look up its title.
+- Failures raise `StageError(stage, message)` (`embed`, `vector`, `graph`) for phase 4 to turn into the SSE `error` event. Driver messages are logged, never returned.
 
 ### Keeping the event loop free
 
