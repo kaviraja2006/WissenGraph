@@ -55,7 +55,8 @@ async def fake_expand(neo4j, anchor_ids, max_hops):
 
 
 def fake_tokens(pieces, error=None):
-    async def gen(question, subgraph, target, max_tokens, timeout, retries, effort=None):
+    async def gen(question, subgraph, target, max_tokens, timeout, retries, effort=None,
+                  temperature=None, chains=None):
         assert target.api_key == SECRET
         for p in pieces:
             yield p
@@ -216,7 +217,8 @@ def test_a_disconnect_closes_the_model_stream(blank_settings):
     """Closing run_query (what a dropped connection does) must close the model stream."""
     closed = []
 
-    async def tokens(question, subgraph, target, max_tokens, timeout, retries, effort=None):
+    async def tokens(question, subgraph, target, max_tokens, timeout, retries, effort=None,
+                     temperature=None, chains=None):
         try:
             for i in range(100):
                 yield f"t{i} "

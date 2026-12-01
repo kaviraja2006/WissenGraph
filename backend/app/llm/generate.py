@@ -16,6 +16,7 @@ import litellm
 from litellm import exceptions as lx
 
 from app.models import NODE_ID_PATTERN, Citation, Subgraph, SubgraphNode
+from app.retrieval.rank import Chain
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,8 @@ Rules:
 - Use ONLY the concepts and relationships in the context. Do not add outside facts.
 - Cite every claim with the id of the concept it comes from in square brackets, for \
 example [pat-cqrs]. Use only ids that appear in the context.
-- Explain how concepts connect by using the relationship notes.
+- Explain how concepts connect by using the relationship notes. When "Reasoning chains" are given, follow them in order: they are the paths that connect the question's concepts.
+- Prioritize closest-match and connected concepts. Mention directly related or text-match concepts only if they directly answer the question; ignore peripheral ones.
 - If the context does not cover part of the question, say so plainly. If the question \
 names something that has no concept of its own, say that rather than guessing.
 - Be concise: a short paragraph or a few bullet points."""
@@ -63,19 +65,45 @@ class GenerationError(RuntimeError):
 # --- prompt --------------------------------------------------------------------
 
 
-def build_messages(question: str, subgraph: Subgraph) -> list[dict[str, str]]:
+def _arrow(edge, from_id: str) -> str:
+    """Draw an edge in the direction the chain is walked, keeping the real direction visible."""
+    t = edge.type.value
+    return f"--{t}-->" if edge.source == from_id else f"<--{t}--"
+
+
+def build_messages(
+    question: str, subgraph: Subgraph, chains: list[Chain] | None = None
+) -> list[dict[str, str]]:
+    """Tiered context: full text only for the concepts that carry the answer, the short
+    summary for the rest, and no parent-domain entries (the domain name is inline).
+    Hierarchy (PART_OF) edges stay in the UI graph but are left out of the prompt."""
+    titles = {n.id: n.title for n in subgraph.nodes}
     lines = ["Concepts:"]
     for n in subgraph.nodes:
-        # Parent domains only frame the answer, so their short summary is enough.
-        text = n.summary if n.role == "context" else n.description
-        lines.append(f"[{n.id}] {n.title} (level {n.level}, {ROLE_LABEL[n.role]})\n    {text}")
+        if n.role == "context":
+            continue
+        text = n.description if n.role in ("anchor", "primary") else n.summary
+        lines.append(
+            f"[{n.id}] {n.title} (level {n.level}, domain: {n.domain}, {ROLE_LABEL[n.role]})\n    {text}"
+        )
+
+    usable = [c for c in (chains or []) if all(i in titles for i in c.node_ids)]
+    if usable:
+        lines.append("\nReasoning chains (strongest first):")
+        for c in usable:
+            text = f"[{c.node_ids[0]}] {titles[c.node_ids[0]]}"
+            for i, edge in enumerate(c.edges):
+                nxt = c.node_ids[i + 1]
+                text += f" {_arrow(edge, c.node_ids[i])} [{nxt}] {titles[nxt]}"
+            lines.append(f"- {text}")
+
     lines.append("\nRelationships:")
-    if subgraph.edges:
-        titles = {n.id: n.title for n in subgraph.nodes}
-        for e in subgraph.edges:
+    shown = [e for e in subgraph.edges if e.type.value != "PART_OF" and e.source in titles and e.target in titles]
+    if shown:
+        for e in shown:
             lines.append(
-                f"- [{e.source}] {titles.get(e.source, e.source)} --{e.type.value}--> "
-                f"[{e.target}] {titles.get(e.target, e.target)}: {e.note}"
+                f"- [{e.source}] {titles[e.source]} --{e.type.value}--> "
+                f"[{e.target}] {titles[e.target]}: {e.note}"
             )
     else:
         lines.append("- (none)")
@@ -97,6 +125,8 @@ async def stream_tokens(
     timeout: float = 60.0,
     num_retries: int = 1,
     reasoning_effort: str | None = None,
+    temperature: float | None = None,
+    chains: list[Chain] | None = None,
 ) -> AsyncIterator[str]:
     """Yield answer text as it arrives. Reasoning text is never yielded.
 
@@ -108,12 +138,13 @@ async def stream_tokens(
         stream = await litellm.acompletion(
             model=target.model,
             api_key=target.api_key,
-            messages=build_messages(question, subgraph),
+            messages=build_messages(question, subgraph, chains),
             stream=True,
             max_tokens=max_tokens,
             timeout=timeout,
             num_retries=num_retries,
             **({"reasoning_effort": reasoning_effort} if reasoning_effort else {}),
+            **({"temperature": temperature} if temperature is not None else {}),
         )
         async with aclosing(stream):
             async for chunk in stream:

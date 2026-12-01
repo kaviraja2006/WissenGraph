@@ -51,8 +51,13 @@ def load_knowledge_base(path: Path = DEFAULT_KB_PATH) -> KnowledgeBase:
 
 
 def embedding_text(node: Node) -> str:
-    """The text that is embedded for a node: title, description and tags."""
-    parts = [node.title, node.description]
+    """The text that is embedded for a node: title, aliases, summary, description and tags.
+    Aliases carry acronyms and alternative phrasing ("ACL", "Retry Storm") that the
+    description may not use. Changing this needs a re-run of ingest.py."""
+    parts = [node.title]
+    if node.aliases:
+        parts.append("Also known as: " + ", ".join(node.aliases))
+    parts += [node.summary, node.description]
     if node.tags:
         parts.append("Tags: " + ", ".join(node.tags))
     return "\n".join(parts)

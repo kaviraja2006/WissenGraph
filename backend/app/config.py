@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     llm_reasoning_effort: Literal["low", "medium", "high"] | None = None
     sse_keepalive_seconds: float = 10.0
     llm_num_retries: int = 1  # before the first token only
+    # Low temperature keeps answers close to the context. Models that reject it drop it.
+    llm_temperature: float | None = 0.1
 
     # Usage limits for the default key
     rate_limit_per_minute: int = 10
@@ -59,6 +61,13 @@ class Settings(BaseSettings):
     rrf_k: int = 60
     anchor_count: int = 3
     text_match_count: int = 5
+    vector_weight: float = 1.0
+    keyword_weight: float = 0.7  # BM25 is noisier than embeddings
+    min_hit_similarity: float = 0.6  # unnamed hits below this are not anchors or matches
+    reverse_hop_factor: float = 0.5  # walking a causal edge backwards after the first hop
+    hub_degree: int = 6  # a node with this many meaning-carrying edges is a hub
+    hub_factor: float = 0.6  # applied when a path passes through a hub
+    min_path_score: float = 0.25  # weaker walked nodes are dropped, not used as filler
     default_max_hops: int = 2
     hop_decay: float = 0.7
     max_primary_nodes: int = 6
@@ -68,7 +77,7 @@ class Settings(BaseSettings):
             "CAUSES_TRADEOFF": 1.0,
             "MITIGATED_BY": 1.0,
             "DEPENDS_ON": 0.9,
-            "ALTERNATIVE_TO": 0.7,
+            "ALTERNATIVE_TO": 0.5,
         }
     )
 
