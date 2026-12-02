@@ -62,7 +62,8 @@ def check_env(settings) -> dict[str, bool]:
 
     groups = {
         "neo4j": all([settings.neo4j_uri, settings.neo4j_username, settings.neo4j_password]),
-        "embedding": all([settings.embedding_model, settings.embedding_api_key]),
+        "embedding": bool(settings.embedding_model)
+        and (settings.embedding_model.startswith("local/") or bool(settings.embedding_api_key)),
         "llm": all([settings.default_llm_model, settings.default_llm_api_key]),
     }
     if groups["neo4j"]:
@@ -72,7 +73,7 @@ def check_env(settings) -> dict[str, bool]:
     if groups["embedding"]:
         record(PASS, f"embedding model set ({settings.embedding_model})")
     else:
-        record(FAIL, "embedding model or key missing", "set EMBEDDING_MODEL and EMBEDDING_API_KEY in .env")
+        record(FAIL, "embedding model or key missing", "set EMBEDDING_MODEL (and EMBEDDING_API_KEY unless it starts with local/) in .env")
     if groups["llm"]:
         record(PASS, f"default answer model set ({settings.default_llm_model})")
     else:

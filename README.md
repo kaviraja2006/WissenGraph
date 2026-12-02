@@ -154,9 +154,9 @@ On macOS or Linux use `cp .env.example .env` and `source .venv/bin/activate`.
 This branch can run with no cloud database and no embedding API: **Neo4j 5 Community** in Docker, a **local embedding model** (`BAAI/bge-small-en-v1.5` through `fastembed`, an ONNX model of about 100 MB), ChromaDB on disk, and **OpenRouter** for the answer model only.
 
 ```powershell
-# Put your OpenRouter settings in .env (or your shell): DEFAULT_LLM_MODEL=openrouter/<vendor>/<model> and DEFAULT_LLM_API_KEY=...
-docker compose up -d --build        # Neo4j Community + the API; loads the graph and vectors on start
-cd frontend; npm install; npm run dev
+Copy-Item .env.local.example local.env      # then set DEFAULT_LLM_MODEL and DEFAULT_LLM_API_KEY (OpenRouter); local.env is git-ignored
+docker compose --env-file local.env up -d --build    # Neo4j Community + the API; loads the graph and vectors on start
+cd frontend; npm install; npm run dev                # in a second terminal
 ```
 
 | Service | Address |
@@ -165,7 +165,17 @@ cd frontend; npm install; npm run dev
 | API docs | http://localhost:8000/docs |
 | Neo4j Browser | http://localhost:7474 (user `neo4j`, password `wissengraph-local` or `NEO4J_LOCAL_PASSWORD`) |
 
-To run the backend outside Docker, start only the database (`docker compose up -d neo4j`), copy the values from `.env.local.example` into `.env`, then `python backend/ingest.py --cache-only --cache-path data/kb_embeddings_local.json` and `uvicorn app.main:app --app-dir backend`. Local settings that differ from the cloud setup: `EMBEDDING_MODEL=local/BAAI/bge-small-en-v1.5`, `RELEVANCE_THRESHOLD=0.61` (the cloud embedding's 0.68 wrongly turns away valid questions with these vectors) and `MAX_SUBGRAPH_NODES=16` (12 cuts off chains of three or more hops). Changing the embedding model needs a fresh vector store, so use a new `CHROMA_PATH` or `ingest.py --reset`.
+To run the backend outside Docker, start only the database, then point the scripts at `local.env` with `ENV_FILE`:
+
+```powershell
+docker compose --env-file local.env up -d neo4j
+$env:ENV_FILE="local.env"
+python backend/ingest.py --cache-only --cache-path data/kb_embeddings_local.json
+python backend/check_setup.py
+uvicorn app.main:app --app-dir backend
+```
+
+Local settings that differ from the cloud setup: `EMBEDDING_MODEL=local/BAAI/bge-small-en-v1.5`, `RELEVANCE_THRESHOLD=0.61` (the cloud embedding's 0.68 wrongly turns away valid questions with these vectors) and `MAX_SUBGRAPH_NODES=16` (12 cuts off chains of three or more hops). Changing the embedding model needs a fresh vector store, so use a new `CHROMA_PATH` or `ingest.py --reset`.
 
 ### How this meets the brief
 
