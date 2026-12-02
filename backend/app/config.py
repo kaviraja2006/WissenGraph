@@ -8,6 +8,12 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# litellm loads the nearest .env into the process environment when it is imported (unless it is in
+# production mode), and environment variables outrank the settings file, so ENV_FILE=local.env
+# would silently be overridden by .env. The app reads its settings itself and passes keys
+# explicitly, so litellm has no use for that.
+os.environ.setdefault("LITELLM_MODE", "PRODUCTION")
+
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 ROOT_DIR = BACKEND_DIR.parent
 
@@ -107,6 +113,13 @@ class Settings(BaseSettings):
             if not 0 <= weight <= 1:
                 raise ValueError(f"edge weight {name}={weight} must be between 0 and 1")
         return value
+
+    @field_validator("chroma_path")
+    @classmethod
+    def chroma_path_from_project_root(cls, value: Path) -> Path:
+        """A relative CHROMA_PATH means "from the project root", not from wherever the command
+        was run, so scripts started in backend/ do not create a second, empty vector store."""
+        return value if value.is_absolute() else ROOT_DIR / value
 
     @field_validator("hop_decay")
     @classmethod

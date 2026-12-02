@@ -17,7 +17,7 @@ from app.retrieval import router
 from app.retrieval.anchors import FusedHit, reciprocal_rank_fusion, select_anchors
 from app.retrieval.expand import expand
 from app.retrieval.keyword import KnowledgeIndex
-from app.retrieval.rank import Chain, rank
+from app.retrieval.rank import Chain, rank, supplement_insights
 
 logger = logging.getLogger(__name__)
 
@@ -145,13 +145,17 @@ async def run_retrieval(question: str, max_hops: int, deps: Deps) -> RetrievalRe
     # Stage 3: ranking.
     step = time.perf_counter()
     ranked = rank(anchors, matches, expansion, deps.index.nodes, s, deps.index.degree)
+    insights = supplement_insights(
+        ranked.neighbors, ranked.subgraph, deps.index.outgoing, deps.index.incoming,
+        deps.index.nodes, s.edge_weights,
+    )
     t.rank_ms = _ms(step)
     t.total_ms = _ms(started)
 
     return RetrievalResult(
         route="graph_rag",
         subgraph=ranked.subgraph,
-        neighbors=ranked.neighbors,
+        neighbors=insights,
         chains=ranked.chains,
         anchors=anchors,
         matches=matches,

@@ -287,3 +287,73 @@ def test_chains_are_the_longest_best_paths_in_walk_order(blank_settings):
     assert ("pat-a", "trd-t", "pat-b") in ids
     assert ("pat-a", "cmp-c") in ids
     assert ("pat-a", "trd-t") not in ids  # a prefix of a longer chain
+
+
+# --- supplement_insights --------------------------------------------------------------------
+
+from collections import defaultdict
+
+from app.models import NeighborInsight, Subgraph, SubgraphNode
+from app.retrieval.rank import supplement_insights
+
+WEIGHTS = {"CAUSES_TRADEOFF": 1.0, "MITIGATED_BY": 1.0, "DEPENDS_ON": 0.9, "ALTERNATIVE_TO": 0.5}
+
+
+def sg(*pairs) -> Subgraph:
+    return Subgraph(
+        nodes=[SubgraphNode(**NODES[i].model_dump(), role=r, score=0.5) for i, r in pairs], edges=[]
+    )
+
+
+def index(*edges):
+    out, inc = defaultdict(list), defaultdict(list)
+    for e in edges:
+        out[e.source].append(e)
+        inc[e.target].append(e)
+    return out, inc
+
+
+def test_supplement_adds_direct_neighbors_outside_the_subgraph():
+    out, inc = index(edge("pat-a", "ALTERNATIVE_TO", "pat-other"), edge("pat-a", "DEPENDS_ON", "cmp-c"))
+    cards = supplement_insights([], sg(("pat-a", "anchor")), out, inc, NODES, WEIGHTS)
+    assert [c.node_id for c in cards] == ["cmp-c", "pat-other"]  # stronger relationship first
+    assert all(c.connected_to == "pat-a" for c in cards)
+
+
+def test_supplement_skips_structure_nodes_already_shown_and_existing_cards():
+    out, inc = index(
+        edge("pat-a", "PART_OF", "dom-d"),  # structural, not an insight
+        edge("pat-a", "DEPENDS_ON", "cmp-c"),  # already in the subgraph
+        edge("pat-a", "ALTERNATIVE_TO", "pat-other"),  # already a card
+        edge("pat-a", "MITIGATED_BY", "pat-m"),
+    )
+    have = NeighborInsight(node_id="pat-other", title="Other", relation="ALTERNATIVE_TO", connected_to="pat-a", summary="s")
+    cards = supplement_insights([have], sg(("pat-a", "anchor"), ("cmp-c", "primary")), out, inc, NODES, WEIGHTS)
+    assert [c.node_id for c in cards] == ["pat-other", "pat-m"]
+
+
+def test_supplement_leaves_enough_cards_alone_and_never_exceeds_the_minimum():
+    out, inc = index(*[edge("pat-a", "DEPENDS_ON", f"pat-{s}") for s in ("m", "other", "far", "b")])
+    three = [NeighborInsight(node_id=f"pat-{s}", title=s, relation="DEPENDS_ON", connected_to="pat-a", summary="s") for s in "xyz"]
+    assert supplement_insights(three, sg(("pat-a", "anchor")), out, inc, NODES, WEIGHTS) == three
+    assert len(supplement_insights([], sg(("pat-a", "anchor")), out, inc, NODES, WEIGHTS)) == 3
+
+
+def test_supplement_falls_back_to_same_domain_siblings_when_edges_run_out():
+    # pat-a has no meaningful edge left, but shares a parent domain with pat-b and pat-m.
+    out, inc = index(
+        edge("pat-a", "PART_OF", "dom-d"), edge("pat-b", "PART_OF", "dom-d"),
+        edge("pat-m", "PART_OF", "dom-d"), edge("cmp-c", "PART_OF", "dom-d"),
+    )
+    cards = supplement_insights([], sg(("pat-a", "anchor"), ("dom-d", "context")), out, inc, NODES, WEIGHTS)
+    assert [c.node_id for c in cards] == ["pat-b", "pat-m"]  # same level only: not the component
+    assert all(c.relation.value == "PART_OF" and c.connected_to == "dom-d" for c in cards)
+
+
+def test_a_real_edge_beats_a_sibling():
+    out, inc = index(
+        edge("pat-a", "PART_OF", "dom-d"), edge("pat-b", "PART_OF", "dom-d"),
+        edge("pat-a", "ALTERNATIVE_TO", "pat-other"),
+    )
+    cards = supplement_insights([], sg(("pat-a", "anchor"), ("dom-d", "context")), out, inc, NODES, WEIGHTS)
+    assert [c.node_id for c in cards] == ["pat-other", "pat-b"]
