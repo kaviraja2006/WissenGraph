@@ -104,3 +104,27 @@ def test_ping_makes_no_database_or_embedding_calls_and_skips_the_usage_limiter(b
     assert all(r.status_code == 200 for r in responses)  # never rate limited
     assert calls == []
 
+
+
+# --- CORS ---------------------------------------------------------------------------
+
+
+def test_allowed_origins_cover_local_and_deployed_and_extras(blank_settings):
+    blank_settings.cors_origins = "https://preview.example.app/, https://other.example.app"
+    origins = blank_settings.allowed_origins
+    assert "http://localhost:5173" in origins and "https://wissen-graph.netlify.app" in origins
+    assert "https://preview.example.app" in origins and "https://other.example.app" in origins
+    assert len(origins) == len(set(origins))
+
+
+def test_preflight_from_the_deployed_app_is_allowed_and_unknown_origins_are_not():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    ask = {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,x-llm-api-key"}
+    ok = client.options("/api/query", headers={"Origin": "https://wissen-graph.netlify.app", **ask})
+    assert ok.headers["access-control-allow-origin"] == "https://wissen-graph.netlify.app"
+    bad = client.options("/api/query", headers={"Origin": "https://evil.example", **ask})
+    assert "access-control-allow-origin" not in bad.headers

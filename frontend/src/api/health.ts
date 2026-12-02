@@ -1,3 +1,4 @@
+import { apiUrl } from "./base";
 export interface Health {
   status: "ok" | "degraded";
   neo4j: { status: string; detail: string | null };
@@ -8,7 +9,7 @@ export interface Health {
 export async function checkHealth(signal?: AbortSignal): Promise<string | null> {
   let res: Response;
   try {
-    res = await fetch("/api/health", { signal });
+    res = await fetch(apiUrl("/api/health"), { signal });
   } catch {
     if (signal?.aborted) return null;
     return "The server is not reachable. Start the backend (uvicorn app.main:app --app-dir backend) and check again.";
