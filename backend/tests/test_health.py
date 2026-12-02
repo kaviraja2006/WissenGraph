@@ -66,3 +66,41 @@ def test_startup_warm_up_never_fails_startup(blank_settings, monkeypatch):
     )
     with TestClient(main.app) as client:
         assert client.app.state.deps is not None  # started normally despite failing warm-up
+
+
+def test_ping_answers_get_and_head_even_when_the_databases_are_down(blank_settings, monkeypatch):
+    # Neo4j is not configured at all, so /api/health is degraded; /api/ping must not care.
+    monkeypatch.setattr(main, "get_settings", lambda: blank_settings)
+
+    with TestClient(main.app) as client:
+        assert client.get("/api/health").status_code == 503
+        get = client.get("/api/ping")
+        head = client.head("/api/ping")
+
+    assert get.status_code == 200 and get.json() == {"status": "ok"}
+    assert head.status_code == 200 and head.content == b""
+
+
+def test_ping_makes_no_database_or_embedding_calls_and_skips_the_usage_limiter(blank_settings, monkeypatch):
+    calls = []
+
+    async def spy(self, *a, **k):
+        calls.append("called")
+        raise AssertionError("ping must not touch the databases")
+
+    monkeypatch.setattr(main, "get_settings", lambda: blank_settings)
+    monkeypatch.setattr(Neo4jClient, "health", spy)
+    monkeypatch.setattr(Neo4jClient, "session", spy)
+
+    async def no_warmup(app, settings):
+        return None
+
+    monkeypatch.setattr(main, "_warm_up", no_warmup)  # the startup warm-up is not a request
+    with TestClient(main.app) as client:
+        client.app.state.limiter = main.UsageLimiter(1, 1)  # one request allowed in total
+        client.app.state.chroma.health = spy
+        responses = [client.get("/api/ping") for _ in range(25)]
+
+    assert all(r.status_code == 200 for r in responses)  # never rate limited
+    assert calls == []
+

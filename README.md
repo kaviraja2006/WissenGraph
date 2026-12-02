@@ -111,6 +111,7 @@ WissenGraph/
 │   ├── app/               FastAPI app: retrieval/, llm/, db/, pipeline, API routes
 │   ├── ingest.py          loads the knowledge base into Neo4j and ChromaDB
 │   ├── check_setup.py     checks this machine is ready and says how to fix what is not
+│   ├── keep_alive.py      one tiny write so a free AuraDB instance does not pause
 │   ├── search.py          try retrieval from the command line
 │   ├── eval.py            runs the benchmark
 │   ├── routing_check.py   checks intent routing and suggests a threshold
@@ -158,6 +159,24 @@ cd ../frontend; npm test             # stream reader and answer rendering
 python backend/eval.py               # the benchmark (about 50 embedding calls; --with-llm adds 15 answers)
 ```
 
+## Keeping AuraDB Free awake
+
+A free AuraDB instance pauses after about 72 hours without activity, and (per Neo4j's free-tier terms) only a write resets that timer. `python backend/keep_alive.py` runs one tiny write that creates and deletes a throwaway `:KeepAlive` node, so nothing is left behind and the concept data is never touched.
+
+- **Scheduled (recommended):** `.github/workflows/aura-keepalive.yml` runs it every day at 03:00 UTC, which works even when the deployed API sleeps. Add `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD` and `NEO4J_DATABASE` as repository secrets (Settings, Secrets and variables, Actions), then run the workflow once by hand from the Actions tab to check it.
+- **Inside the API (only for a host that stays running):** set `ENABLE_NEO4J_KEEPALIVE=true` (and optionally `NEO4J_KEEPALIVE_HOURS`, default 24). It is off by default so local runs and tests start no background work.
+
+## Deploying the API on Render Free
+
+`render.yaml` is a Render Blueprint for the API (the web app is a separate static site). It health-checks `/api/ping`, which makes no database calls, so a deploy still goes live while AuraDB is paused. Set the secret values (AuraDB, embedding and answer-model keys) in the Render dashboard; they are marked `sync: false` and never live in Git.
+
+A free Render service spins down after 15 minutes without traffic and then needs about a minute to start. A timer inside the app cannot prevent that, so `.github/workflows/render-keepawake.yml` pings the API from outside every 10 minutes:
+
+1. Add the repository secret `RENDER_PING_URL` = `https://<your-service>.onrender.com/api/ping`.
+2. Run the workflow once from the Actions tab to check it. Until the secret exists the job exits quietly.
+
+Ping `/api/ping`, never `/api/health`: health runs live AuraDB and ChromaDB checks on every call. Scheduled runs can be delayed by a few minutes, and GitHub disables scheduled workflows after 60 days without repository activity (re-enable them in the Actions tab). A free service has 750 instance hours a month, enough for one service awake around the clock.
+
 ## Troubleshooting
 
 Run `python backend/check_setup.py` first: it names the problem and the fix. The common ones:
@@ -165,7 +184,7 @@ Run `python backend/check_setup.py` first: it names the problem and the fix. The
 | Symptom | Cause and fix |
 |---|---|
 | Banner: "The server is not reachable" | The API is not running. Start it with `uvicorn app.main:app --app-dir backend`, then press "Check again" |
-| Banner or error mentions the graph database | AuraDB Free pauses when idle. Resume the instance in the Aura console |
+| Banner or error mentions the graph database | AuraDB Free pauses after about 72 hours without a write. Resume the instance in the Aura console, and see "Keeping AuraDB Free awake" below to stop it happening |
 | "Embedding rate limit reached" | A per-minute limit. The app already retries; wait a minute and try again |
 | "The embedding API's daily quota is used up" | The free tier allows about 1000 embedding requests a day, and every node counts when you run `ingest.py` and every question counts at query time. It resets daily (the message says when). Wait, or use a key with a higher limit. The benchmark and `check_setup.py` use the quota too |
 | "Too many requests" (429) | The per-minute or daily limit for the default key. Wait, or add your own key in the model settings |
