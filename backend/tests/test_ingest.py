@@ -135,3 +135,126 @@ def test_dry_run_needs_no_credentials(blank_settings, capsys):
     args = SimpleNamespace(kb=ingest.DEFAULT_KB_PATH, reset=False, dry_run=True)
     assert asyncio.run(ingest.run(args)) == 0
     assert "Validation passed" in capsys.readouterr().out
+
+
+# --- embedding cache -------------------------------------------------------------
+
+
+def cache_for(kb, model="model-a", skip=()):
+    """A cache file's contents for `kb`, with vectors that are recognisably not the fake embedder's."""
+    from app.kb import embedding_text
+
+    return {
+        n.id: (ingest.text_hash(embedding_text(n)), [9.0, 9.0, 9.0]) for n in kb.nodes if n.id not in skip
+    }
+
+
+def write_cache(path, kb, model="model-a", skip=()):
+    ingest.save_embedding_cache(path, model, cache_for(kb, model, skip))
+
+
+def test_cache_round_trip_is_readable_and_model_scoped(tmp_path):
+    path = tmp_path / "cache.json"
+    entries = {"pat-one": ("h1", [0.123456789012, 1.0]), "pat-two": ("h2", [0.5, -0.25])}
+    assert ingest.save_embedding_cache(path, "model-a", entries) is True
+    assert ingest.save_embedding_cache(path, "model-a", entries) is False  # unchanged: file not rewritten
+    assert path.read_text(encoding="utf-8").count("\n") == 4  # one node per line
+    loaded = ingest.load_embedding_cache(path, "model-a")
+    assert loaded["pat-one"] == ("h1", [0.12345679, 1.0])
+    assert ingest.load_embedding_cache(path, "model-b") == {}  # another model: cache ignored
+    assert ingest.load_embedding_cache(tmp_path / "missing.json", "model-a") == {}
+    path.write_text("{not json", encoding="utf-8")
+    assert ingest.load_embedding_cache(path, "model-a") == {}  # damaged: ignored, not fatal
+
+
+def test_cache_hit_skips_the_embedding_api(blank_settings, tmp_path):
+    path = tmp_path / "cache.json"
+    write_cache(path, tiny_kb())
+    store, embedder = ChromaStore(blank_settings), FakeEmbedder()
+
+    assert asyncio.run(ingest.write_vectors(store, embedder, tiny_kb(), False, path)) == (2, 0, 0)
+    assert embedder.calls == []  # nothing was embedded
+    stored = store.open_collection("model-a").get(include=["embeddings"])
+    assert all(list(v) == [9.0, 9.0, 9.0] for v in stored["embeddings"])  # the cached vectors
+
+
+def test_stale_hash_and_other_model_are_ignored_and_only_stale_nodes_are_embedded(blank_settings, tmp_path):
+    path = tmp_path / "cache.json"
+    write_cache(path, tiny_kb())  # cached from the "d" text
+    store, embedder = ChromaStore(blank_settings), FakeEmbedder()
+
+    # pat-one's text changed since the cache was made: only it is embedded; pat-two uses the cache
+    assert asyncio.run(ingest.write_vectors(store, embedder, tiny_kb("changed"), False, path)) == (2, 0, 0)
+    assert [len(c) for c in embedder.calls] == [1]
+    got = store.open_collection("model-a").get(include=["embeddings"])
+    vectors = {i: list(v) for i, v in zip(got["ids"], got["embeddings"])}
+    assert vectors["pat-two"] == [9.0, 9.0, 9.0] and vectors["pat-one"] != [9.0, 9.0, 9.0]
+
+    # a cache made with another model is not used at all
+    other = FakeEmbedder()
+    write_cache(path, tiny_kb(), model="model-z")
+    store2 = ChromaStore(blank_settings.model_copy(update={"chroma_path": tmp_path / "second"}))
+    assert asyncio.run(ingest.write_vectors(store2, other, tiny_kb(), False, path)) == (2, 0, 0)
+    assert [len(c) for c in other.calls] == [2]
+
+
+def test_vectors_keep_the_original_order_when_cache_and_api_are_mixed(blank_settings, tmp_path):
+    path = tmp_path / "cache.json"
+    write_cache(path, tiny_kb(), skip={"pat-one"})  # only pat-two is cached
+    plan = asyncio.run(
+        ingest.prepare_vectors(ChromaStore(blank_settings), FakeEmbedder(), tiny_kb(), False, path)
+    )
+    assert plan.to_embed == ["pat-one", "pat-two"]
+    assert plan.vectors == [[0.0, 1.0, 0.0], [9.0, 9.0, 9.0]]  # API vector first, cached second
+    assert plan.from_cache == 1
+
+
+def test_cache_only_fails_when_a_node_is_missing_and_never_calls_the_api(blank_settings, tmp_path):
+    path = tmp_path / "cache.json"
+    write_cache(path, tiny_kb(), skip={"pat-two"})
+    store, embedder = ChromaStore(blank_settings), FailingEmbedder()
+
+    with pytest.raises(ingest.CacheMissError, match="pat-two"):
+        asyncio.run(ingest.write_vectors(store, embedder, tiny_kb(), False, path, cache_only=True))
+    assert embedder.calls == []
+    assert store.open_collection("model-a").count() == 0  # nothing was written
+
+    write_cache(path, tiny_kb())  # complete cache: the same call now succeeds, still with no API call
+    assert asyncio.run(ingest.write_vectors(store, FailingEmbedder(), tiny_kb(), False, path, True)) == (2, 0, 0)
+
+
+def test_default_arguments_never_read_the_real_cache(blank_settings, monkeypatch, tmp_path):
+    bad = tmp_path / "real.json"
+    write_cache(bad, tiny_kb())
+    monkeypatch.setattr(ingest, "DEFAULT_CACHE_PATH", bad)
+    embedder = FakeEmbedder()
+    asyncio.run(ingest.write_vectors(ChromaStore(blank_settings), embedder, tiny_kb(), False))
+    assert [len(c) for c in embedder.calls] == [2]  # cache_path=None: no cache
+
+
+def test_export_from_chroma_writes_only_current_vectors_with_no_api_call(blank_settings, tmp_path):
+    store, embedder = ChromaStore(blank_settings), FakeEmbedder()
+    asyncio.run(ingest.write_vectors(store, embedder, tiny_kb(), False))
+    path = tmp_path / "cache.json"
+
+    exported, missing, changed = asyncio.run(ingest.export_cache(store, "model-a", tiny_kb(), path))
+    assert (exported, missing, changed) == (2, [], True)
+    assert len(embedder.calls) == 1  # only the original embedding; the export made none
+    from app.kb import embedding_text
+
+    cached = ingest.load_embedding_cache(path, "model-a")
+    assert cached["pat-one"][0] == ingest.text_hash(embedding_text(tiny_kb().nodes[0]))
+
+    # pat-one's text has changed since it was stored: its old vector must not be exported
+    path.unlink()
+    exported, missing, _ = asyncio.run(ingest.export_cache(store, "model-a", tiny_kb("changed"), path))
+    assert (exported, missing) == (1, ["pat-one"])
+
+    # the file export_cache really produced (not a hand-made one) rebuilds a fresh store without the API
+    assert asyncio.run(ingest.export_cache(store, "model-a", tiny_kb(), path))[:2] == (2, [])
+    fresh = ChromaStore(blank_settings.model_copy(update={"chroma_path": tmp_path / "fresh"}))
+    assert asyncio.run(ingest.write_vectors(fresh, FailingEmbedder(), tiny_kb(), False, path, True)) == (2, 0, 0)
+    original = store.open_collection("model-a").get(include=["embeddings"])
+    rebuilt = fresh.open_collection("model-a").get(include=["embeddings"])
+    by_id = lambda g: {i: [round(float(x), 6) for x in v] for i, v in zip(g["ids"], g["embeddings"])}  # noqa: E731
+    assert by_id(rebuilt) == by_id(original)
