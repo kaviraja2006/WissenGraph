@@ -89,7 +89,9 @@ async def _warm_up(app: FastAPI, settings) -> None:
             await asyncio.to_thread(app.state.chroma._search_collection, settings.embedding_model)
 
     async def open_embedder() -> None:
-        if app.state.embedder.is_configured:
+        if app.state.embedder.is_local:
+            await asyncio.to_thread(app.state.embedder._get_local_model)  # load the model now
+        elif app.state.embedder.is_configured:
             app.state.embedder._get_client()
 
     results = await asyncio.gather(
