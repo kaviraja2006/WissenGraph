@@ -306,6 +306,7 @@ Run `python backend/check_setup.py` first (with `$env:ENV_FILE="local.env"`): it
 - The answer model needs an internet connection and an OpenRouter key; free models are slow to first token and rate limited.
 - The evaluation set is small and the retrieval settings were tuned with it in view.
 
-## Optional: cloud deployment
+## More
 
-The same code also runs as a hosted app: Neo4j AuraDB Free, Gemini embeddings and a Render web service, with a Netlify front end. Setting `EMBEDDING_MODEL` to a Gemini model (without the `local/` prefix) switches the embedding path back to the Google API. This is not needed for the local setup. The deployment configuration lives in `render.yaml`, `.env.example` and the workflows in `.github/workflows/`; a free AuraDB instance needs a periodic write to avoid pausing (`backend/keep_alive.py`), and a free Render service needs a periodic ping (`/api/ping`). The vector cache for the Gemini model is `data/kb_embeddings.json`; the local model uses `data/kb_embeddings_local.json`.
+- [Development plan](docs/DEVELOPMENT_PLAN.md)
+- [Cloud deployment notes](docs/CLOUD_DEPLOYMENT.md): the hosted setup (AuraDB, Gemini embeddings, Render, Netlify); not needed to run the app locally.
