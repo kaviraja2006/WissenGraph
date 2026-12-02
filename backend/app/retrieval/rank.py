@@ -10,7 +10,7 @@ Non-anchor scores are derived relevance scores, not probabilities.
 from dataclasses import dataclass
 
 from app.config import Settings
-from app.models import Edge, NeighborInsight, Node, Subgraph, SubgraphNode
+from app.models import Edge, EdgeType, NeighborInsight, Node, Subgraph, SubgraphNode
 from app.retrieval.anchors import FusedHit
 from app.retrieval.expand import Expansion
 
@@ -225,6 +225,67 @@ def _insights(
         )
     scores = {n: s for n, (_, s) in kept.items()}
     return sorted(cards, key=lambda c: (-scores[c.node_id], c.node_id))
+
+
+MIN_INSIGHTS = 3
+
+
+def supplement_insights(
+    existing: list[NeighborInsight],
+    subgraph: Subgraph,
+    outgoing: dict[str, list[Edge]],
+    incoming: dict[str, list[Edge]],
+    nodes: dict[str, Node],
+    edge_weights: dict[str, float],
+    minimum: int = MIN_INSIGHTS,
+) -> list[NeighborInsight]:
+    """Top up the related-insight cards when the graph walk left fewer than `minimum`.
+
+    The walk only offers nodes it reached and that are not already in the subgraph, so a question
+    whose reach is fully used up gets no cards at all. These extras are direct neighbors of the
+    retrieved concepts, read from the knowledge base: meaningful edges only (not the structural
+    PART_OF), edges from the concepts the question is about first, then same-domain siblings, then edges from looser text matches. They are
+    cards only: the subgraph the answer and the benchmark use is unchanged."""
+    if len(existing) >= minimum:
+        return existing
+    # Preference order: (0) a meaningful edge from an anchor or walked node, (1) a sibling concept
+    # of the same kind in the same domain, (2) a meaningful edge from a looser text match.
+    role = {n.id: n.role for n in subgraph.nodes}
+    retrieved = [i for i, r in role.items() if r in ("anchor", "primary", "match")]
+    core = [i for i in retrieved if role[i] != "match"]
+    in_graph = set(role)
+    taken = {c.node_id for c in existing}
+    best: dict[str, tuple[tuple[int, float, int], str, EdgeType]] = {}
+
+    def offer(other: str, key: tuple[int, float, int], connected_to: str, relation: EdgeType) -> None:
+        if other in in_graph or other in taken or other not in nodes:
+            return
+        if other not in best or key < best[other][0]:
+            best[other] = (key, connected_to, relation)
+
+    for rank_pos, source in enumerate(retrieved):
+        tier = 0 if role[source] != "match" else 2
+        for edge in [*outgoing.get(source, []), *incoming.get(source, [])]:
+            if edge.type.value == "PART_OF":
+                continue
+            other = edge.target if edge.source == source else edge.source
+            offer(other, (tier, -edge_weights.get(edge.type.value, DEFAULT_EDGE_WEIGHT), rank_pos), source, edge.type)
+    for rank_pos, source in enumerate(core):
+        for up in outgoing.get(source, []):
+            if up.type.value != "PART_OF":
+                continue
+            for down in incoming.get(up.target, []):
+                if down.type.value == "PART_OF" and down.source != source and nodes.get(down.source) and nodes[down.source].level == nodes[source].level:
+                    offer(down.source, (1, 0.0, rank_pos), up.target, EdgeType.PART_OF)
+    order = sorted(best, key=lambda n: (best[n][0], n))
+    extra = [
+        NeighborInsight(
+            node_id=n, title=nodes[n].title, relation=best[n][2],
+            connected_to=best[n][1], summary=nodes[n].summary,
+        )
+        for n in order[: minimum - len(existing)]
+    ]
+    return [*existing, *extra]
 
 
 def _chains(

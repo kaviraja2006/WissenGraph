@@ -73,3 +73,19 @@ def test_search_returns_similarity_and_reuses_the_collection(blank_settings):
     fresh.open_collection = lambda *a, **k: opened.append(1) or real(*a, **k)
     asyncio.run(fresh.search("m", [1.0, 0.0], 5))
     assert opened == []  # cached handle: no second lookup
+
+
+def test_relative_chroma_path_resolves_from_the_project_root(monkeypatch):
+    from app.config import ROOT_DIR, Settings
+
+    monkeypatch.setenv("CHROMA_PATH", "backend/.chroma-local")
+    assert Settings().chroma_path == ROOT_DIR / "backend" / ".chroma-local"
+
+
+def test_importing_litellm_cannot_override_the_chosen_settings_file(tmp_path, monkeypatch):
+    """litellm reads .env into os.environ on import unless LITELLM_MODE=PRODUCTION."""
+    import os
+
+    import app.config  # noqa: F401  (sets the mode before anything imports litellm)
+
+    assert os.environ["LITELLM_MODE"] == "PRODUCTION"

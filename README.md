@@ -24,7 +24,7 @@ The answer is a chain of dependencies: Event Sourcing → Eventual Consistency a
 | Natural language to graph retrieval and multi-hop reasoning | Best-matching concepts become entry points; Cypher expands 2 to 3 hops across dependency and trade-off edges | `retrieval/expand.py`, `retrieval/rank.py` |
 | Direct answer | Grounded answer written from the retrieved subgraph | `llm/generate.py` |
 | Citations and source nodes | Every `[node-id]` in the answer is checked against the subgraph; each citation records whether it was used | `Citation` in `models.py` |
-| Related insights and neighboring nodes | Neighbor cards name the concept each one connects to and the relationship | `NeighborInsight` in `models.py` |
+| Related insights and neighboring nodes | Neighbor cards name the concept each one connects to and the relationship. The graph walk supplies them; when it leaves fewer than three, direct neighbors of the retrieved concepts and then same-domain sibling concepts fill the rest, so the panel is never empty | `NeighborInsight` in `models.py` |
 | Visualization of the retrieved subgraph | React Flow canvas: only the retrieved subgraph, colored by level, labeled edges, node detail drawer | `frontend/src/components/GraphView.tsx` |
 | Streaming responses | Server-Sent Events: `retrieval`, then `token` (repeated), then `final` | `backend/app/sse.py` |
 | Structured output | A validated Pydantic `GraphRAGResponse` with route, answer, citations, neighbors, subgraph and telemetry | `backend/app/models.py` |
