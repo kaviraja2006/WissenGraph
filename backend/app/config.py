@@ -1,5 +1,6 @@
 """Application settings, read from the environment and the root .env file."""
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -13,7 +14,8 @@ ROOT_DIR = BACKEND_DIR.parent
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=ROOT_DIR / ".env",
+        # ENV_FILE=local.env (relative to the project root) switches to another settings file.
+        env_file=ROOT_DIR / os.environ.get("ENV_FILE", ".env"),
         env_file_encoding="utf-8",
         env_ignore_empty=True,
         extra="ignore",
