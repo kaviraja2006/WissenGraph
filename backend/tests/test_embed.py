@@ -189,3 +189,46 @@ def test_a_per_minute_429_is_still_retried(blank_settings):
     embedder, models = make(blank_settings, script=[api_error(429)])
     assert asyncio.run(embedder.embed_query("x")) == [1.0, 1.0]
     assert len(models.calls) == 2
+
+
+# --- local embeddings -------------------------------------------------------------------
+
+
+class FakeLocalModel:
+    def __init__(self):
+        self.calls = []
+
+    def embed(self, texts):
+        self.calls.append(("doc", list(texts)))
+        return ([float(len(t)), 0.0] for t in texts)
+
+    def query_embed(self, texts):
+        self.calls.append(("query", list(texts)))
+        return ([float(len(t)), 1.0] for t in texts)
+
+
+def make_local(settings):
+    settings = settings.model_copy(update={"embedding_model": "local/BAAI/bge-small-en-v1.5", "embedding_api_key": None})
+    embedder = Embedder(settings)
+    embedder._local = FakeLocalModel()
+    return embedder
+
+
+def test_local_model_needs_no_api_key(blank_settings):
+    embedder = make_local(blank_settings)
+    assert embedder.is_local and embedder.is_configured
+
+
+def test_local_documents_and_queries_use_the_right_method(blank_settings):
+    embedder = make_local(blank_settings)
+    docs = asyncio.run(embedder.embed_documents(["a", "bb"]))
+    query = asyncio.run(embedder.embed_query("ccc"))
+    assert docs == [[1.0, 0.0], [2.0, 0.0]]
+    assert query == [3.0, 1.0]
+    assert [c[0] for c in embedder._local.calls] == ["doc", "query"]
+
+
+def test_local_rejects_empty_text(blank_settings):
+    embedder = make_local(blank_settings)
+    with pytest.raises(EmbeddingError):
+        asyncio.run(embedder.embed_query("  "))

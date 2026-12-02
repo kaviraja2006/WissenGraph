@@ -1,0 +1,9 @@
+.venv
+.env
+.env.*
+backend/.chroma
+backend/.chroma-local
+frontend/node_modules
+frontend/dist
+.git
+**/__pycache__

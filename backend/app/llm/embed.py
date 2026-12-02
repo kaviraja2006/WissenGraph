@@ -1,4 +1,5 @@
-"""Embeddings through the Google Gen AI SDK (the server's own key, never a user's)."""
+"""Embeddings: a local ONNX model (EMBEDDING_MODEL=local/<name>, no key, no network after the
+first download) or the Google Gen AI SDK (the server's own key, never a user's)."""
 
 import asyncio
 import re
@@ -20,6 +21,9 @@ PATIENT_ATTEMPTS = 7
 PATIENT_RATE_LIMIT_DELAYS = (5, 10, 20, 40, 60, 60)  # seconds before retry 1, 2, ...
 
 
+LOCAL_PREFIX = "local/"
+
+
 class EmbeddingError(RuntimeError):
     """A readable failure. The message never contains the API key."""
 
@@ -31,10 +35,35 @@ class Embedder:
         self._batch_size = settings.embedding_batch_size
         self._timeout_ms = int(settings.embedding_timeout_seconds * 1000)
         self._client = client  # tests pass a fake
+        self._local: Any | None = None
+
+    @property
+    def is_local(self) -> bool:
+        return bool(self._model and self._model.startswith(LOCAL_PREFIX))
 
     @property
     def is_configured(self) -> bool:
+        if self.is_local:
+            return True
         return bool(self._model and self._key and self._key.get_secret_value())
+
+    def _get_local_model(self) -> Any:
+        if self._local is None:
+            try:
+                from fastembed import TextEmbedding
+            except ImportError:
+                raise EmbeddingError("Local embeddings need `pip install fastembed`") from None
+            try:
+                self._local = TextEmbedding(self.model.removeprefix(LOCAL_PREFIX))
+            except Exception as exc:  # unknown model name, failed download
+                raise EmbeddingError(f"Could not load the local embedding model ({type(exc).__name__})") from None
+        return self._local
+
+    def _embed_local(self, texts: list[str], query: bool) -> list[list[float]]:
+        model = self._get_local_model()
+        # BGE models are trained to embed a search query differently from a passage.
+        run = model.query_embed if query else model.embed
+        return [[float(x) for x in v] for v in run(texts)]
 
     @property
     def model(self) -> str:
@@ -62,6 +91,10 @@ class Embedder:
             await aio.aclose()
 
     async def embed_query(self, text: str) -> list[float]:
+        if not text.strip():
+            raise EmbeddingError("Cannot embed empty text")
+        if self.is_local:
+            return (await asyncio.to_thread(self._embed_local, [text], True))[0]
         # No task_type: measured on gemini-embedding-2, the vectors are identical
         # (cosine 1.0) with RETRIEVAL_QUERY, RETRIEVAL_DOCUMENT or no task type.
         return (await self.embed_documents([text]))[0]
@@ -73,6 +106,9 @@ class Embedder:
             return []
         if any(not t.strip() for t in texts):
             raise EmbeddingError("Cannot embed empty text")
+
+        if self.is_local:
+            return await asyncio.to_thread(self._embed_local, texts, False)
 
         vectors: list[list[float]] = []
         for start in range(0, len(texts), self._batch_size):

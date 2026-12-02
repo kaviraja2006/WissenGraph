@@ -2,138 +2,471 @@
   {
     "id": "q01",
     "question": "If we adopt Event Sourcing with Kafka, what consistency trade-offs occur and which pattern resolves read latency?",
-    "expected_nodes": ["pat-event-sourcing", "trd-eventual-consistency-lag", "pat-materialized-view"],
+    "expected_nodes": [
+      "pat-event-sourcing",
+      "trd-eventual-consistency-lag",
+      "pat-materialized-view"
+    ],
     "expected_edges": [
-      ["pat-event-sourcing", "CAUSES_TRADEOFF", "trd-eventual-consistency-lag"],
-      ["trd-eventual-consistency-lag", "MITIGATED_BY", "pat-materialized-view"]
+      [
+        "pat-event-sourcing",
+        "CAUSES_TRADEOFF",
+        "trd-eventual-consistency-lag"
+      ],
+      [
+        "trd-eventual-consistency-lag",
+        "MITIGATED_BY",
+        "pat-materialized-view"
+      ]
     ]
   },
   {
     "id": "q02",
     "question": "What problem does retrying a failing call introduce, and which pattern limits it?",
-    "expected_nodes": ["pat-retry", "trd-persistent-fault-amplification", "pat-circuit-breaker"],
+    "expected_nodes": [
+      "pat-retry",
+      "trd-persistent-fault-amplification",
+      "pat-circuit-breaker"
+    ],
     "expected_edges": [
-      ["pat-retry", "CAUSES_TRADEOFF", "trd-persistent-fault-amplification"],
-      ["trd-persistent-fault-amplification", "MITIGATED_BY", "pat-circuit-breaker"]
+      [
+        "pat-retry",
+        "CAUSES_TRADEOFF",
+        "trd-persistent-fault-amplification"
+      ],
+      [
+        "trd-persistent-fault-amplification",
+        "MITIGATED_BY",
+        "pat-circuit-breaker"
+      ]
     ]
   },
   {
     "id": "q03",
     "question": "Our competing consumers sometimes process the same message twice. Why does that happen and how do we make it safe?",
-    "expected_nodes": ["pat-competing-consumers", "trd-duplicate-message-processing", "pat-idempotent-consumer"],
+    "expected_nodes": [
+      "pat-competing-consumers",
+      "trd-duplicate-message-processing",
+      "pat-idempotent-consumer"
+    ],
     "expected_edges": [
-      ["pat-competing-consumers", "CAUSES_TRADEOFF", "trd-duplicate-message-processing"],
-      ["trd-duplicate-message-processing", "MITIGATED_BY", "pat-idempotent-consumer"]
+      [
+        "pat-competing-consumers",
+        "CAUSES_TRADEOFF",
+        "trd-duplicate-message-processing"
+      ],
+      [
+        "trd-duplicate-message-processing",
+        "MITIGATED_BY",
+        "pat-idempotent-consumer"
+      ]
     ]
   },
   {
     "id": "q04",
     "question": "A saga for a payment workflow fails halfway through. What goes wrong and how is it undone?",
-    "expected_nodes": ["pat-saga", "trd-partial-distributed-failure", "pat-compensating-transaction"],
+    "expected_nodes": [
+      "pat-saga",
+      "trd-partial-distributed-failure",
+      "pat-compensating-transaction"
+    ],
     "expected_edges": [
-      ["pat-saga", "CAUSES_TRADEOFF", "trd-partial-distributed-failure"],
-      ["trd-partial-distributed-failure", "MITIGATED_BY", "pat-compensating-transaction"]
+      [
+        "pat-saga",
+        "CAUSES_TRADEOFF",
+        "trd-partial-distributed-failure"
+      ],
+      [
+        "trd-partial-distributed-failure",
+        "MITIGATED_BY",
+        "pat-compensating-transaction"
+      ]
     ]
   },
   {
     "id": "q05",
     "question": "We are migrating a legacy system a piece at a time with the strangler fig approach. What coupling risk appears and what shields the new code?",
-    "expected_nodes": ["pat-strangler-fig", "trd-legacy-schema-coupling", "pat-anti-corruption-layer"],
+    "expected_nodes": [
+      "pat-strangler-fig",
+      "trd-legacy-schema-coupling",
+      "pat-anti-corruption-layer"
+    ],
     "expected_edges": [
-      ["pat-strangler-fig", "CAUSES_TRADEOFF", "trd-legacy-schema-coupling"],
-      ["trd-legacy-schema-coupling", "MITIGATED_BY", "pat-anti-corruption-layer"]
+      [
+        "pat-strangler-fig",
+        "CAUSES_TRADEOFF",
+        "trd-legacy-schema-coupling"
+      ],
+      [
+        "trd-legacy-schema-coupling",
+        "MITIGATED_BY",
+        "pat-anti-corruption-layer"
+      ]
     ]
   },
   {
     "id": "q06",
     "question": "Why does throttling make clients see errors, and which pattern deals with that?",
-    "expected_nodes": ["pat-throttling", "trd-throttling-rejection-errors", "pat-rate-limiting"],
+    "expected_nodes": [
+      "pat-throttling",
+      "trd-throttling-rejection-errors",
+      "pat-rate-limiting"
+    ],
     "expected_edges": [
-      ["pat-throttling", "CAUSES_TRADEOFF", "trd-throttling-rejection-errors"],
-      ["trd-throttling-rejection-errors", "MITIGATED_BY", "pat-rate-limiting"]
+      [
+        "pat-throttling",
+        "CAUSES_TRADEOFF",
+        "trd-throttling-rejection-errors"
+      ],
+      [
+        "trd-throttling-rejection-errors",
+        "MITIGATED_BY",
+        "pat-rate-limiting"
+      ]
     ]
   },
   {
     "id": "q07",
     "question": "Our layered n-tier application is hard to release independently. What is the trade-off and which architecture addresses it?",
-    "expected_nodes": ["pat-n-tier", "trd-low-release-agility", "pat-microservices"],
+    "expected_nodes": [
+      "pat-n-tier",
+      "trd-low-release-agility",
+      "pat-microservices"
+    ],
     "expected_edges": [
-      ["pat-n-tier", "CAUSES_TRADEOFF", "trd-low-release-agility"],
-      ["trd-low-release-agility", "MITIGATED_BY", "pat-microservices"]
+      [
+        "pat-n-tier",
+        "CAUSES_TRADEOFF",
+        "trd-low-release-agility"
+      ],
+      [
+        "trd-low-release-agility",
+        "MITIGATED_BY",
+        "pat-microservices"
+      ]
     ]
   },
   {
     "id": "q08",
     "question": "If we move from n-tier to microservices to improve release agility, what new problem do we take on and what mitigates that?",
-    "expected_nodes": ["pat-n-tier", "trd-low-release-agility", "pat-microservices", "trd-distributed-complexity-and-latency", "pat-web-queue-worker"],
+    "expected_nodes": [
+      "pat-n-tier",
+      "trd-low-release-agility",
+      "pat-microservices",
+      "trd-distributed-complexity-and-latency",
+      "pat-web-queue-worker"
+    ],
     "expected_edges": [
-      ["pat-n-tier", "CAUSES_TRADEOFF", "trd-low-release-agility"],
-      ["trd-low-release-agility", "MITIGATED_BY", "pat-microservices"],
-      ["pat-microservices", "CAUSES_TRADEOFF", "trd-distributed-complexity-and-latency"]
+      [
+        "pat-n-tier",
+        "CAUSES_TRADEOFF",
+        "trd-low-release-agility"
+      ],
+      [
+        "trd-low-release-agility",
+        "MITIGATED_BY",
+        "pat-microservices"
+      ],
+      [
+        "pat-microservices",
+        "CAUSES_TRADEOFF",
+        "trd-distributed-complexity-and-latency"
+      ]
     ]
   },
   {
     "id": "q09",
     "question": "One big server keeps falling over under load. What is the risk of that design and what are two ways to fix it?",
-    "expected_nodes": ["pat-vertical-scaling", "trd-single-point-bottleneck", "pat-load-balancing", "pat-horizontal-scaling"],
+    "expected_nodes": [
+      "pat-vertical-scaling",
+      "trd-single-point-bottleneck",
+      "pat-load-balancing",
+      "pat-horizontal-scaling"
+    ],
     "expected_edges": [
-      ["pat-vertical-scaling", "CAUSES_TRADEOFF", "trd-single-point-bottleneck"],
-      ["trd-single-point-bottleneck", "MITIGATED_BY", "pat-load-balancing"],
-      ["trd-single-point-bottleneck", "MITIGATED_BY", "pat-horizontal-scaling"]
+      [
+        "pat-vertical-scaling",
+        "CAUSES_TRADEOFF",
+        "trd-single-point-bottleneck"
+      ],
+      [
+        "trd-single-point-bottleneck",
+        "MITIGATED_BY",
+        "pat-load-balancing"
+      ],
+      [
+        "trd-single-point-bottleneck",
+        "MITIGATED_BY",
+        "pat-horizontal-scaling"
+      ]
     ]
   },
   {
     "id": "q10",
     "question": "How do caches end up serving stale data, and how can we keep an eye on that?",
-    "expected_nodes": ["pat-caching", "trd-cache-staleness-overhead", "pat-monitoring-observability"],
+    "expected_nodes": [
+      "pat-caching",
+      "trd-cache-staleness-overhead",
+      "pat-monitoring-observability"
+    ],
     "expected_edges": [
-      ["pat-caching", "CAUSES_TRADEOFF", "trd-cache-staleness-overhead"],
-      ["trd-cache-staleness-overhead", "MITIGATED_BY", "pat-monitoring-observability"]
+      [
+        "pat-caching",
+        "CAUSES_TRADEOFF",
+        "trd-cache-staleness-overhead"
+      ],
+      [
+        "trd-cache-staleness-overhead",
+        "MITIGATED_BY",
+        "pat-monitoring-observability"
+      ]
     ]
   },
   {
     "id": "q11",
     "question": "Our SQL schema does not fit the workload. What is the mismatch and what is the alternative?",
-    "expected_nodes": ["pat-sql-database", "trd-schema-workload-mismatch", "pat-nosql-database"],
+    "expected_nodes": [
+      "pat-sql-database",
+      "trd-schema-workload-mismatch",
+      "pat-nosql-database"
+    ],
     "expected_edges": [
-      ["pat-sql-database", "CAUSES_TRADEOFF", "trd-schema-workload-mismatch"],
-      ["trd-schema-workload-mismatch", "MITIGATED_BY", "pat-nosql-database"]
+      [
+        "pat-sql-database",
+        "CAUSES_TRADEOFF",
+        "trd-schema-workload-mismatch"
+      ],
+      [
+        "trd-schema-workload-mismatch",
+        "MITIGATED_BY",
+        "pat-nosql-database"
+      ]
     ]
   },
   {
     "id": "q12",
     "question": "When we replicate data across regions, what do we trade off during a network partition, and what helps?",
-    "expected_nodes": ["cmp-data-replication", "trd-cap-consistency-availability", "pat-cap-theorem", "pat-fault-tolerance"],
+    "expected_nodes": [
+      "cmp-data-replication",
+      "trd-cap-consistency-availability",
+      "pat-cap-theorem",
+      "pat-fault-tolerance"
+    ],
     "expected_edges": [
-      ["cmp-data-replication", "CAUSES_TRADEOFF", "trd-cap-consistency-availability"],
-      ["trd-cap-consistency-availability", "MITIGATED_BY", "pat-fault-tolerance"]
+      [
+        "cmp-data-replication",
+        "CAUSES_TRADEOFF",
+        "trd-cap-consistency-availability"
+      ],
+      [
+        "trd-cap-consistency-availability",
+        "MITIGATED_BY",
+        "pat-fault-tolerance"
+      ]
     ]
   },
   {
     "id": "q13",
     "question": "Which queue-based pattern smooths out traffic spikes, and what component does it rely on?",
-    "expected_nodes": ["pat-queue-based-load-leveling", "cmp-message-queue-buffer"],
+    "expected_nodes": [
+      "pat-queue-based-load-leveling",
+      "cmp-message-queue-buffer"
+    ],
     "expected_edges": [
-      ["pat-queue-based-load-leveling", "DEPENDS_ON", "cmp-message-queue-buffer"]
+      [
+        "pat-queue-based-load-leveling",
+        "DEPENDS_ON",
+        "cmp-message-queue-buffer"
+      ]
     ]
   },
   {
     "id": "q14",
     "question": "What lag shows up with asynchronous event-driven message queues, and how do we scale it away?",
-    "expected_nodes": ["pat-event-driven-queues", "trd-async-lag-queue-load", "pat-horizontal-scaling"],
+    "expected_nodes": [
+      "pat-event-driven-queues",
+      "trd-async-lag-queue-load",
+      "pat-horizontal-scaling"
+    ],
     "expected_edges": [
-      ["pat-event-driven-queues", "CAUSES_TRADEOFF", "trd-async-lag-queue-load"],
-      ["trd-async-lag-queue-load", "MITIGATED_BY", "pat-horizontal-scaling"]
+      [
+        "pat-event-driven-queues",
+        "CAUSES_TRADEOFF",
+        "trd-async-lag-queue-load"
+      ],
+      [
+        "trd-async-lag-queue-load",
+        "MITIGATED_BY",
+        "pat-horizontal-scaling"
+      ]
     ]
   },
   {
     "id": "q15",
     "question": "Should we stay with a monolith or move to microservices, and what does the microservices route cost us operationally?",
-    "expected_nodes": ["pat-monolith-architecture", "pat-microservices", "trd-service-complexity-overhead", "pat-monitoring-observability"],
+    "expected_nodes": [
+      "pat-monolith-architecture",
+      "pat-microservices",
+      "trd-service-complexity-overhead",
+      "pat-monitoring-observability"
+    ],
     "expected_edges": [
-      ["pat-monolith-architecture", "ALTERNATIVE_TO", "pat-microservices"],
-      ["pat-microservices", "CAUSES_TRADEOFF", "trd-service-complexity-overhead"],
-      ["trd-service-complexity-overhead", "MITIGATED_BY", "pat-monitoring-observability"]
+      [
+        "pat-monolith-architecture",
+        "ALTERNATIVE_TO",
+        "pat-microservices"
+      ],
+      [
+        "pat-microservices",
+        "CAUSES_TRADEOFF",
+        "trd-service-complexity-overhead"
+      ],
+      [
+        "trd-service-complexity-overhead",
+        "MITIGATED_BY",
+        "pat-monitoring-observability"
+      ]
+    ]
+  },
+  {
+    "id": "q16",
+    "question": "Our single vertically scaled server is a bottleneck. What remedy helps, and which concrete load balancing strategy would implement it?",
+    "expected_nodes": [
+      "pat-vertical-scaling",
+      "trd-single-point-bottleneck",
+      "pat-load-balancing",
+      "cmp-round-robin-lb"
+    ],
+    "expected_edges": [
+      [
+        "pat-vertical-scaling",
+        "CAUSES_TRADEOFF",
+        "trd-single-point-bottleneck"
+      ],
+      [
+        "trd-single-point-bottleneck",
+        "MITIGATED_BY",
+        "pat-load-balancing"
+      ],
+      [
+        "pat-load-balancing",
+        "DEPENDS_ON",
+        "cmp-round-robin-lb"
+      ]
+    ]
+  },
+  {
+    "id": "q17",
+    "question": "When choosing between consistency and availability during a partition, which practice resolves that tension, and what mechanism does it rely on to keep serving users?",
+    "expected_nodes": [
+      "pat-cap-theorem",
+      "trd-cap-consistency-availability",
+      "pat-fault-tolerance",
+      "cmp-graceful-degradation"
+    ],
+    "expected_edges": [
+      [
+        "pat-cap-theorem",
+        "CAUSES_TRADEOFF",
+        "trd-cap-consistency-availability"
+      ],
+      [
+        "trd-cap-consistency-availability",
+        "MITIGATED_BY",
+        "pat-fault-tolerance"
+      ],
+      [
+        "pat-fault-tolerance",
+        "DEPENDS_ON",
+        "cmp-graceful-degradation"
+      ]
+    ]
+  },
+  {
+    "id": "q18",
+    "question": "Microservices add distributed complexity and interservice latency. Which architecture is suggested to mitigate that, and what core component does it need?",
+    "expected_nodes": [
+      "pat-microservices",
+      "trd-distributed-complexity-and-latency",
+      "pat-web-queue-worker",
+      "cmp-asynchronous-message-queue"
+    ],
+    "expected_edges": [
+      [
+        "pat-microservices",
+        "CAUSES_TRADEOFF",
+        "trd-distributed-complexity-and-latency"
+      ],
+      [
+        "trd-distributed-complexity-and-latency",
+        "MITIGATED_BY",
+        "pat-web-queue-worker"
+      ],
+      [
+        "pat-web-queue-worker",
+        "DEPENDS_ON",
+        "cmp-asynchronous-message-queue"
+      ]
+    ]
+  },
+  {
+    "id": "q19",
+    "question": "Caching can leave stale data and add maintenance burden. What practice helps catch this, and what does that practice need underneath?",
+    "expected_nodes": [
+      "pat-caching",
+      "trd-cache-staleness-overhead",
+      "pat-monitoring-observability",
+      "cmp-telemetry-stack"
+    ],
+    "expected_edges": [
+      [
+        "pat-caching",
+        "CAUSES_TRADEOFF",
+        "trd-cache-staleness-overhead"
+      ],
+      [
+        "trd-cache-staleness-overhead",
+        "MITIGATED_BY",
+        "pat-monitoring-observability"
+      ],
+      [
+        "pat-monitoring-observability",
+        "DEPENDS_ON",
+        "cmp-telemetry-stack"
+      ]
+    ]
+  },
+  {
+    "id": "q20",
+    "question": "Event-driven systems suffer eventual consistency, ordering and duplicate messages. Trace the chain: what mitigates that, what structural problem can that cause, and what resolves it?",
+    "expected_nodes": [
+      "pat-event-driven",
+      "trd-eventual-consistency-and-duplicates",
+      "pat-n-tier",
+      "trd-big-ball-of-mud",
+      "pat-microservices"
+    ],
+    "expected_edges": [
+      [
+        "pat-event-driven",
+        "CAUSES_TRADEOFF",
+        "trd-eventual-consistency-and-duplicates"
+      ],
+      [
+        "trd-eventual-consistency-and-duplicates",
+        "MITIGATED_BY",
+        "pat-n-tier"
+      ],
+      [
+        "pat-n-tier",
+        "CAUSES_TRADEOFF",
+        "trd-big-ball-of-mud"
+      ],
+      [
+        "trd-big-ball-of-mud",
+        "MITIGATED_BY",
+        "pat-microservices"
+      ]
     ]
   }
 ]

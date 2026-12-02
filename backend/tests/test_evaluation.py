@@ -41,9 +41,10 @@ def sg(nodes: list[tuple[str, str]], edges=()) -> Subgraph:
 
 def test_the_shipped_questions_are_valid_against_the_knowledge_base():
     qs = load_questions(QUESTIONS, load_knowledge_base())
-    assert len(qs) == 15
-    assert len({q.id for q in qs}) == 15
+    assert len(qs) == 20
+    assert len({q.id for q in qs}) == 20
     assert sum(1 for q in qs if len(q.expected_edges) >= 2) >= 10  # mostly multi-hop
+    assert sum(1 for q in qs if len(q.expected_edges) >= 3) >= 8  # includes deep (3+ edge) chains
 
 
 def test_a_bad_reference_fails_loudly(tmp_path):

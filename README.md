@@ -149,6 +149,36 @@ On macOS or Linux use `cp .env.example .env` and `source .venv/bin/activate`.
 | API docs | http://localhost:8000/docs |
 | Graph data | Neo4j Aura console |
 
+## Run fully local (Neo4j Community in Docker, local embeddings)
+
+This branch can run with no cloud database and no embedding API: **Neo4j 5 Community** in Docker, a **local embedding model** (`BAAI/bge-small-en-v1.5` through `fastembed`, an ONNX model of about 100 MB), ChromaDB on disk, and **OpenRouter** for the answer model only.
+
+```powershell
+# Put your OpenRouter settings in .env (or your shell): DEFAULT_LLM_MODEL=openrouter/<vendor>/<model> and DEFAULT_LLM_API_KEY=...
+docker compose up -d --build        # Neo4j Community + the API; loads the graph and vectors on start
+cd frontend; npm install; npm run dev
+```
+
+| Service | Address |
+|---|---|
+| Web app | http://localhost:5173 |
+| API docs | http://localhost:8000/docs |
+| Neo4j Browser | http://localhost:7474 (user `neo4j`, password `wissengraph-local` or `NEO4J_LOCAL_PASSWORD`) |
+
+To run the backend outside Docker, start only the database (`docker compose up -d neo4j`), copy the values from `.env.local.example` into `.env`, then `python backend/ingest.py --cache-only --cache-path data/kb_embeddings_local.json` and `uvicorn app.main:app --app-dir backend`. Local settings that differ from the cloud setup: `EMBEDDING_MODEL=local/BAAI/bge-small-en-v1.5`, `RELEVANCE_THRESHOLD=0.61` (the cloud embedding's 0.68 wrongly turns away valid questions with these vectors) and `MAX_SUBGRAPH_NODES=16` (12 cuts off chains of three or more hops). Changing the embedding model needs a fresh vector store, so use a new `CHROMA_PATH` or `ingest.py --reset`.
+
+### How this meets the brief
+
+| Requirement | Where |
+|---|---|
+| Hierarchical dataset | `data/knowledge_base.json`: 92 concepts in 4 levels, 155 typed edges |
+| Open-source graph database and vector index | Neo4j Community (Docker) and ChromaDB |
+| Natural language to graph retrieval and multi-hop reasoning | Hybrid vector + BM25 anchors, then 2 to 3 hop Cypher expansion |
+| Direct answer, citations, related insights | Streamed answer, `citations` and `neighbors` in the final payload, insight cards in the UI |
+| Subgraph visualization | React Flow canvas of the retrieved subgraph |
+| Streaming and structured output | Server-Sent Events (`retrieval`, `token`, `final`); validated Pydantic `GraphRAGResponse` |
+| Evaluation | `python backend/eval.py --hops 3 --with-llm`: latency, precision/recall, multi-hop accuracy, answer citation validity |
+
 Restart the API after re-ingesting: it builds its keyword index from the knowledge base file at startup.
 
 **Run the tests**
@@ -233,19 +263,20 @@ The final payload includes a `route`: `graph_rag`, `small_talk` or `off_topic`. 
 | Routing accuracy | Share of sample messages sent to the expected route |
 | Latency | Time spent in each pipeline stage |
 
-Measured with `python backend/eval.py` (15 questions in `data/eval_questions.json`, 2 hops, 34 routing cases; results in `data/benchmark_results.json` and the Benchmark tab). The expected answers were written from the knowledge graph before any tuning.
+Measured with `python backend/eval.py --hops 3 --with-llm` on the local stack (20 questions in `data/eval_questions.json`, 3 hops, 34 routing cases; results in `data/benchmark_results.json` and the Benchmark tab). Questions q01 to q15 were written from the knowledge graph before any tuning. q16 to q20 are deeper chains (three or four edges) added later; the subgraph size limit was chosen after seeing them, so treat the multi-hop score as "good on this set", not as a guarantee.
 
 | Result | Value |
 |---|---|
-| Precision@5 | 63% (the ceiling is 65%, because some questions expect fewer than 5 nodes) |
-| Recall@5 | 95% |
-| Multi-hop accuracy | 100% (14 questions with a chain of 2 or more edges) |
-| Edge recall | 100% |
+| Precision@5 | 63% (the ceiling is 70%, because some questions expect fewer than 5 nodes) |
+| Recall@5 | 92% |
+| Multi-hop accuracy | 94.7% (18 of 19 questions with a chain of 2 or more edges) |
+| Edge recall | 97.9% |
 | Routing accuracy | 100% (34 of 34; no in-scope question turned away) |
+| Answers | 20 of 20 generated, 63 citations, 0 invalid (0% invalid-citation rate) |
 
-Median latency per stage, retrieval only: embedding 543 ms, vector search 2 ms, keyword search 1 ms, graph traversal 204 ms, ranking under 1 ms, 747 ms in total. Generation latency and citation validity are measured with `--with-llm`, which has not been run yet. The design targets of about 25 ms for vector search and 40 ms for graph traversal are met for vector search but not for the AuraDB walk, which is dominated by the network round trip.
+The one incomplete chain is q20, a four-edge path (Event-driven, eventual consistency, N-tier, Big Ball of Mud, Microservices) that loses its last link. The 15-question run on the cloud setup (Gemini embeddings, AuraDB, 2 hops) scored 100% multi-hop and 95% recall; the local model is slightly weaker at ranking some nodes into the top 5 (q07, q08), a fair price for no quota and no API dependency.
 
-Two questions have an expected node outside the top 5. The clearest case is the one about queue-based load leveling, where the overlapping Event-Driven Message Queues pattern ranks first. That points at the knowledge base (overlapping messaging concepts), not at the ranking weights. With only 15 questions, treat the scores as a sanity check, not a promise about new questions.
+Median latency per stage, retrieval only, against Neo4j in Docker: embedding 12 ms (local model), vector search 3 ms, keyword search 1 ms, graph traversal 21 ms, ranking under 1 ms, 39 ms in total (the cloud setup took 747 ms, mostly the embedding API call and the AuraDB round trip). With the answer model, the median first token arrives after about 4.7 s and generation finishes after about 5.8 s; that is the free OpenRouter reasoning model and dominates the user's wait.
 
 ## Limitations
 
@@ -253,7 +284,7 @@ Two questions have an expected node outside the top 5. The clearest case is the 
 - Each question is handled on its own; follow-ups that rely on chat history are not supported.
 - The relevance check can misjudge ambiguous messages.
 - Grounding and citation checks reduce unsupported claims but cannot rule them out.
-- An internet connection is required. AuraDB Free pauses when idle and must then be resumed from the Aura console.
+- The answer model needs an internet connection (OpenRouter). On the cloud setup AuraDB Free also pauses when idle and must then be resumed from the Aura console; the Docker setup has no such limit.
 - Embedding and answer APIs have rate limits and may incur costs.
 
 ## Roadmap
@@ -264,5 +295,6 @@ Two questions have an expected node outside the top 5. The clearest case is the 
 - [x] LLM streaming API
 - [x] React and React Flow interface
 - [x] Bring-your-own-key settings and model dropdown
-- [x] 15-question benchmark
+- [x] 20-question benchmark, including deep multi-hop chains
+- [x] Fully local run: Neo4j Community in Docker and a local embedding model
 - [x] Tests, error handling and setup check
