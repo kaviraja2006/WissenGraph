@@ -49,6 +49,18 @@ class Settings(BaseSettings):
     # Low temperature keeps answers close to the context. Models that reject it drop it.
     llm_temperature: float | None = 0.1
 
+    # Browser origins allowed to call the API from another address (CORS). The local dev server
+    # and the deployed web app are always allowed; CORS_ORIGINS adds more, comma separated
+    # (for example a Netlify deploy preview). Same-origin and proxied requests need none of this.
+    frontend_url: str = "https://wissen-graph.netlify.app"
+    cors_origins: str = ""
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        extra = [o.strip() for o in self.cors_origins.split(",")]
+        base = ["http://localhost:5173", "http://127.0.0.1:5173", self.frontend_url, *extra]
+        return list(dict.fromkeys(o.rstrip("/") for o in base if o.strip()))
+
     # Usage limits for the default key
     rate_limit_per_minute: int = 10
     daily_request_limit: int = 500

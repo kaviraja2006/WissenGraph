@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from app.config import ROOT_DIR, get_settings
@@ -100,6 +101,14 @@ async def _warm_up(app: FastAPI, settings) -> None:
 
 
 app = FastAPI(title="WissenGraph API", version="0.1.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().allowed_origins,
+    allow_methods=["GET", "HEAD", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-LLM-API-Key"],  # the key travels in a header, never a cookie
+    expose_headers=["Retry-After"],
+    allow_credentials=False,
+)
 
 
 @app.api_route("/api/ping", methods=["GET", "HEAD"], include_in_schema=False)

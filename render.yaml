@@ -8,10 +8,11 @@ services:
     plan: free
     # /api/ping makes no database calls, so a deploy still goes live if AuraDB is paused.
     healthCheckPath: /api/ping
-    # ingest.py fills the local ChromaDB (backend/.chroma is not in Git) and syncs AuraDB; it is a no-op
-    # for nodes that have not changed. It uses embedding quota, so a daily-quota error fails the build:
-    # redeploy after the quota resets. Check on the first deploy that the vector store survives spin-up.
-    buildCommand: pip install -r backend/requirements.txt && python backend/ingest.py
+    # --cache-only fills the local ChromaDB from the committed data/kb_embeddings.json and syncs
+    # AuraDB, with zero embedding API calls (no EMBEDDING_API_KEY is needed at build time). If
+    # data/knowledge_base.json or EMBEDDING_MODEL changed without refreshing that file, the build
+    # fails at once with a message. Fix: run `python backend/ingest.py` locally, commit the cache.
+    buildCommand: pip install -r backend/requirements.txt && python backend/ingest.py --cache-only
     startCommand: uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT
     envVars:
       - key: PYTHON_VERSION

@@ -1,3 +1,4 @@
+import { apiUrl } from "./base";
 import type { LlmChoice, StreamEvent } from "../types";
 
 /** POST a question and yield the SSE events. EventSource is GET-only, so this reads the fetch
@@ -5,7 +6,7 @@ import type { LlmChoice, StreamEvent } from "../types";
 export async function* streamQuery(
   question: string, maxHops: 2 | 3, signal: AbortSignal, llm: LlmChoice | null = null,
 ): AsyncGenerator<StreamEvent> {
-  const res = await fetch("/api/query", {
+  const res = await fetch(apiUrl("/api/query"), {
     method: "POST", signal,
     // The key travels in a header, never in the URL or body. Only sent when the user chose their own.
     headers: { "Content-Type": "application/json", ...(llm ? { "X-LLM-API-Key": llm.apiKey } : {}) },

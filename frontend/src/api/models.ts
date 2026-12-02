@@ -1,3 +1,4 @@
+import { apiUrl } from "./base";
 import type { ModelOption, ProviderId, ProvidersResponse } from "../types";
 
 export async function errorMessage(res: Response): Promise<string> {
@@ -10,7 +11,7 @@ export async function errorMessage(res: Response): Promise<string> {
 }
 
 export async function fetchProviders(signal?: AbortSignal): Promise<ProvidersResponse> {
-  const res = await fetch("/api/providers", { signal });
+  const res = await fetch(apiUrl("/api/providers"), { signal });
   if (!res.ok) throw new Error(await errorMessage(res));
   return res.json();
 }
@@ -19,7 +20,7 @@ export async function fetchProviders(signal?: AbortSignal): Promise<ProvidersRes
 export async function fetchModels(provider: ProviderId, apiKey: string, signal?: AbortSignal): Promise<ModelOption[]> {
   let res: Response;
   try {
-    res = await fetch("/api/models", {
+    res = await fetch(apiUrl("/api/models"), {
       method: "POST", signal,
       headers: { "Content-Type": "application/json", "X-LLM-API-Key": apiKey },
       body: JSON.stringify({ provider }),
