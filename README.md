@@ -34,37 +34,54 @@ On "structured output": the answer text streams as free text, and the server wra
 
 ## Quick start (local)
 
-**Prerequisites:** Docker Desktop (running), Node.js 24, and an [OpenRouter](https://openrouter.ai) API key. Python 3.12 is needed only if you run the backend or the benchmark outside Docker.
+**Prerequisites:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running), Node.js 24 (or 22 LTS+), and an [OpenRouter](https://openrouter.ai) API key. Python 3.12+ is needed only if you run the backend or the benchmark outside Docker.
 
-**1. Configure.** Copy the template and fill in your OpenRouter model and key. `local.env` is git-ignored.
+> **One codebase, two configurations (no code changes):** The steps below run the fully open-source local stack (**Neo4j 5 Community in Docker + local `BAAI/bge-small-en-v1.5` embeddings** via `local.env`). You can also point the exact same codebase at **Neo4j AuraDB + Gemini embeddings** using `.env` — see [Settings](#settings) and [Cloud deployment notes](docs/CLOUD_DEPLOYMENT.md).
 
+**0. Download the repository** and open the project root:
+
+```bash
+git clone <your-repo-url>
+cd WissenGraph
+```
+
+**1. Configure.** Copy `.env.local.example` to `local.env` (`local.env` is git-ignored):
+
+*Windows (PowerShell):*
 ```powershell
 Copy-Item .env.local.example local.env
 ```
 
-In `local.env`, fill in these two lines (everything else is already set for the local stack):
-
+*macOS / Linux (bash/zsh):*
+```bash
+cp .env.local.example local.env
 ```
-DEFAULT_LLM_MODEL=openrouter/<vendor>/<model>
+
+In `local.env`, fill in these two lines (everything else is already pre-configured for the local stack):
+
+```env
+DEFAULT_LLM_MODEL=openrouter/<vendor>/<model>   # e.g. openrouter/deepseek/deepseek-r1:free
 DEFAULT_LLM_API_KEY=<your OpenRouter key>
 ```
 
+*(Note: LiteLLM requires the `openrouter/` prefix in `DEFAULT_LLM_MODEL`. Users can also supply their own OpenRouter, NVIDIA, Anthropic, or OpenAI key directly in the web app's settings panel.)*
+
 **2. Start Neo4j and the API** (Terminal 1, from the project root):
 
-```powershell
+```bash
 docker compose --env-file local.env up -d --build
 ```
 
-The first build downloads the embedding model (about 100 MB) into the image. On start, the API container loads the knowledge graph into Neo4j and the vectors into ChromaDB. Check it:
+The first build downloads the local embedding model (~100 MB) into the image. On start, the API container waits for Neo4j to become healthy, loads the knowledge graph into Neo4j, and populates ChromaDB from `data/kb_embeddings_local.json`. Verify both services are ready:
 
-```powershell
-docker compose ps                        # both services "Up", neo4j "healthy"
-curl http://localhost:8000/api/health    # {"status":"ok", ...}
+```bash
+docker compose --env-file local.env ps     # both services "Up", neo4j "healthy"
+curl.exe http://localhost:8000/api/health  # use `curl` on macOS/Linux -> {"status":"ok", ...}
 ```
 
 **3. Start the web app** (Terminal 2):
 
-```powershell
+```bash
 cd frontend
 npm install
 npm run dev
@@ -76,7 +93,7 @@ npm run dev
 | API docs | http://localhost:8000/docs |
 | Neo4j Browser | http://localhost:7474 (user `neo4j`, password `wissengraph-local`, or whatever `NEO4J_LOCAL_PASSWORD` is set to) |
 
-**Stop everything:** Ctrl+C in the frontend terminal, then `docker compose --env-file local.env down` (add `-v` to also delete the Neo4j and vector data).
+**Stop everything:** `Ctrl+C` in the frontend terminal, then `docker compose --env-file local.env down` (add `-v` to also delete the Neo4j and vector data).
 
 ### Things to try
 
@@ -87,8 +104,9 @@ npm run dev
 
 ### Running the backend without Docker (optional)
 
-Only needed if you want to edit Python and see changes immediately. Keep the database in Docker, and point the scripts at `local.env`:
+Useful if you want to edit Python code with live changes, or run locally against Neo4j AuraDB (by using `.env` instead of `local.env`). To keep Neo4j in Docker and run Python locally:
 
+*Windows (PowerShell):*
 ```powershell
 docker compose --env-file local.env up -d neo4j
 docker compose --env-file local.env stop api          # free port 8000
@@ -99,9 +117,24 @@ pip install -r backend/requirements.txt
 
 $env:ENV_FILE="local.env"
 python backend/ingest.py --cache-only --cache-path data/kb_embeddings_local.json
-python backend/check_setup.py
 uvicorn app.main:app --app-dir backend
 ```
+
+*macOS / Linux (bash/zsh):*
+```bash
+docker compose --env-file local.env up -d neo4j
+docker compose --env-file local.env stop api          # free port 8000
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+
+export ENV_FILE=local.env
+python backend/ingest.py --cache-only --cache-path data/kb_embeddings_local.json
+uvicorn app.main:app --app-dir backend
+```
+
+> **Note on `backend/check_setup.py`:** `check_setup.py` checks for `.env` at the project root. If you are using `local.env` without a `.env` file, verify connectivity directly with `python backend/search.py "What is CQRS?"` (with `ENV_FILE=local.env`), or use `.env` when running against Cloud AuraDB (`python backend/check_setup.py`).
 
 ## How it works
 
@@ -168,12 +201,19 @@ Why both vector and keyword search: embeddings find paraphrases ("stop a slow de
 
 ## Settings
 
-Everything is read from `local.env` (Docker Compose passes the relevant values into the API container; the backend scripts read it when `ENV_FILE=local.env` is set). The values that matter:
+The application is completely environment-driven (no code changes are needed to switch between local Docker and Cloud AuraDB):
 
-| Setting | Value | Why |
+| Mode | Settings file | Graph DB (`NEO4J_URI`) | Embeddings (`EMBEDDING_MODEL`) |
+|---|---|---|---|
+| **Local (Docker)** | `local.env` (from `.env.local.example`) | `bolt://neo4j:7687` (or `bolt://localhost:7687` outside Docker) | `local/BAAI/bge-small-en-v1.5` (FastEmbed ONNX) |
+| **Cloud (AuraDB)** | `.env` (from `.env.example`) | `neo4j+s://<id>.databases.neo4j.io` | Cloud embedding model (e.g. Gemini) + `EMBEDDING_API_KEY` |
+
+For the local stack, Docker Compose passes values from `local.env` into the API container, and local Python scripts read `local.env` when `ENV_FILE=local.env` is set. The values that matter:
+
+| Setting | Value (Local) | Why |
 |---|---|---|
 | `EMBEDDING_MODEL` | `local/BAAI/bge-small-en-v1.5` | The `local/` prefix selects the on-machine model |
-| `RELEVANCE_THRESHOLD` | `0.61` | Chosen with `python backend/routing_check.py` for this model; the 0.68 that suited a cloud embedding wrongly turns away valid questions |
+| `RELEVANCE_THRESHOLD` | `0.61` | Chosen with `python backend/routing_check.py` for this model; the `0.68` default tuned for cloud embeddings wrongly turns away valid questions |
 | `MAX_SUBGRAPH_NODES` | `16` | At the default of 12, chains of three or more hops are cut off |
 | `DEFAULT_LLM_MODEL`, `DEFAULT_LLM_API_KEY` | your OpenRouter model and key | The only external service |
 
@@ -181,15 +221,21 @@ Vectors from different embedding models cannot be compared. If you change `EMBED
 
 ### Bring your own key (optional)
 
-The settings panel in the web app lets a user paste their own OpenRouter, NVIDIA, Anthropic or OpenAI key and choose an approved model (`data/model_catalog.json`). The key travels in a request header through the server to the provider; the server does not store or log it, and the browser forgets it on reload unless you choose to keep it for the tab. Embeddings never use a user key, because they run locally.
+The settings panel in the web app lets a user paste their own OpenRouter, NVIDIA, Anthropic or OpenAI key and choose an approved model (`data/model_catalog.json`). The key travels in a request header through the server to the provider; the server does not store or log it, and the browser forgets it on reload unless you choose to keep it for the tab. Embeddings never use a user key, because they run locally (or use the server's `EMBEDDING_API_KEY` in cloud mode).
 
 ## Evaluation
 
-Run it against the local stack:
+Run it against the local stack (requires the local Python `.venv` and Neo4j running):
 
+*Windows (PowerShell):*
 ```powershell
 $env:ENV_FILE="local.env"
 python backend/eval.py --hops 3 --with-llm
+```
+
+*macOS / Linux (bash/zsh):*
+```bash
+ENV_FILE=local.env python backend/eval.py --hops 3 --with-llm
 ```
 
 It runs the 20 questions in `data/eval_questions.json` (each lists the expected nodes and the expected edge path), plus 34 routing cases, and writes `data/benchmark_results.json`, which the Benchmark tab displays. Without `--with-llm` it scores retrieval only and needs no answer-model calls.
@@ -275,14 +321,21 @@ WissenGraph/
 
 ## Tests
 
+*Windows (PowerShell):*
 ```powershell
 .\.venv\Scripts\python -m pytest backend      # 292 backend tests
-cd frontend; npm test                         # stream reader and answer rendering
+(cd frontend; npm test)                       # stream reader and answer rendering
+```
+
+*macOS / Linux (bash/zsh):*
+```bash
+.venv/bin/python -m pytest backend            # 292 backend tests
+(cd frontend && npm test)                     # stream reader and answer rendering
 ```
 
 ## Troubleshooting
 
-Run `python backend/check_setup.py` first (with `$env:ENV_FILE="local.env"`): it names the problem and the fix.
+For Docker local runs, check `docker compose --env-file local.env ps` and `docker compose --env-file local.env logs api`. If running with `.env` (cloud setup), run `python backend/check_setup.py` first: it names the problem and the fix.
 
 | Symptom | Cause and fix |
 |---|---|
